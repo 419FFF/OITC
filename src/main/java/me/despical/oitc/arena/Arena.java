@@ -235,7 +235,8 @@ public class Arena extends BukkitRunnable {
 	}
 
 	public Location getRandomSpawnPoint() {
-		return playerSpawnPoints.get(ThreadLocalRandom.current().nextInt(playerSpawnPoints.size()));
+		List<Location> spawns = getEffectiveSpawnPoints();
+		return spawns.get(ThreadLocalRandom.current().nextInt(spawns.size()));
 	}
 
 	public void teleportToStartLocation(Player player) {
@@ -243,19 +244,34 @@ public class Arena extends BukkitRunnable {
 	}
 
 	public void teleportAllToStartLocation() {
-		int i = 0, size = this.playerSpawnPoints.size();
+		List<Location> spawns = getEffectiveSpawnPoints();
+
+		if (spawns.isEmpty()) {
+			plugin.getLogger().warning("Arena '" + id + "' has no spawn points.");
+			return;
+		}
+
+		int index = 0;
 
 		for (final Player player : this.getPlayers()) {
-			if (i + 1 > size) {
-				plugin.getLogger().warning("There aren't enough spawn points to teleport players!");
-				plugin.getLogger().warning("We are teleporting player to a random location for now!");
-
-				player.teleport(this.playerSpawnPoints.get(ThreadLocalRandom.current().nextInt(size)));
-				break;
-			}
-
-			player.teleport(this.playerSpawnPoints.get(i++));
+			player.teleport(spawns.get(index % spawns.size()));
+			index++;
 		}
+	}
+
+	/**
+	 * Spawns used in a round. Duos shares the Solos arena that has the same map name.
+	 */
+	public List<Location> getEffectiveSpawnPoints() {
+		if (mode == ArenaMode.DUOS && plugin.getArenaRegistry() != null) {
+			Arena solos = plugin.getArenaRegistry().getSolosArena(this);
+
+			if (solos != null && solos.getPlayerSpawnPoints() != null && !solos.getPlayerSpawnPoints().isEmpty()) {
+				return solos.getPlayerSpawnPoints();
+			}
+		}
+
+		return playerSpawnPoints == null ? Collections.<Location>emptyList() : playerSpawnPoints;
 	}
 
 	public void teleportAllToEndLocation() {

@@ -10,6 +10,8 @@ import me.despical.inventoryframework.GuiItem;
 import me.despical.inventoryframework.pane.PaginatedPane;
 import me.despical.inventoryframework.pane.StaticPane;
 import me.despical.oitc.ConfigPreferences;
+import me.despical.oitc.arena.Arena;
+import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
 import me.despical.oitc.handlers.sign.ArenaSign;
 import me.despical.oitc.handlers.sign.SignManager;
@@ -133,17 +135,45 @@ public class MainMenuComponents extends AbstractComponent {
 			user.sendMessage("Signs.Sign-Created");
 		}), 4, 2);
 
-		ItemBuilder playerSpawnPointItem = new ItemBuilder(XMaterial.ARMOR_STAND)
-			.name("&e&l       Add Player Spawn Point")
-			.lore("&7      Click to add player spawn point.")
-			.lore("", isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config));
+		ItemBuilder playerSpawnPointItem = new ItemBuilder(XMaterial.ARMOR_STAND);
+		final Arena solosForDuos = arena.getMode() == ArenaMode.DUOS ? plugin.getArenaRegistry().getSolosArena(arena) : null;
 
-		if (!arena.getPlayerSpawnPoints().isEmpty()) {
-			playerSpawnPointItem.lore("", "&8• &7Shift + Right Click to remove all spawns.");
+		if (arena.getMode() == ArenaMode.DUOS) {
+			playerSpawnPointItem.name("&e&l       Player Spawn Points").lore("&7Duos uses the Solos spawns for this map.");
+
+			if (solosForDuos != null) {
+				playerSpawnPointItem.lore("&a✔ &7" + solosForDuos.getId() + "&8: &7" + solosForDuos.getPlayerSpawnPoints().size() + " spawns")
+					.enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
+			} else if (arena.getPlayerSpawnPoints().size() >= arena.getMaximumPlayers()) {
+				playerSpawnPointItem.lore(isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config))
+					.enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
+			} else {
+				playerSpawnPointItem.lore("&c✘ &7No finished Solos arena with this map name.");
+			}
+		} else {
+			playerSpawnPointItem.name("&e&l       Add Player Spawn Point")
+				.lore("&7      Click to add player spawn point.")
+				.lore("", isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config));
+
+			if (!arena.getPlayerSpawnPoints().isEmpty()) {
+				playerSpawnPointItem.lore("", "&8• &7Shift + Right Click to remove all spawns.");
+			}
 		}
 
 		pane.addItem(GuiItem.of(playerSpawnPointItem.build(), event -> {
 			user.closeOpenedInventory();
+
+			if (arena.getMode() == ArenaMode.DUOS) {
+				Arena solos = plugin.getArenaRegistry().getSolosArena(arena);
+
+				if (solos == null) {
+					user.sendRawMessage("&cDuos uses the Solos spawns. Finish a Solos arena whose map name is &e{0}&c.", arena.getMapName());
+				} else {
+					user.sendRawMessage("&aDuos uses the &e{0} &aspawns from Solos arena &e{1}&a.", solos.getPlayerSpawnPoints().size(), solos.getId());
+				}
+
+				return;
+			}
 
 			List<Location> emptyList = new ArrayList<>();
 
@@ -210,13 +240,14 @@ public class MainMenuComponents extends AbstractComponent {
 				return;
 			}
 
-			String[] spawns = {"playersSpawnPoints"};
-
-			for (String spawn : spawns) {
-				if (!config.isSet(path + spawn) || config.getStringList(path + spawn).size() < arena.getMaximumPlayers()) {
-					user.sendRawMessage("&c&l✘ &cArena validation failed! Please configure following spawns properly: {0} (must be minimum {1} spawns)", spawn, arena.getMaximumPlayers());
+			if (arena.getMode() == ArenaMode.DUOS) {
+				if (plugin.getArenaRegistry().getSolosArena(arena) == null && config.getStringList(path + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
+					user.sendRawMessage("&c&l✘ &cDuos uses the Solos spawns. Finish a Solos arena with the same map name first.");
 					return;
 				}
+			} else if (!config.isSet(path + "playersSpawnPoints") || config.getStringList(path + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
+				user.sendRawMessage("&c&l✘ &cArena validation failed! Please configure following spawns properly: playersSpawnPoints (must be minimum {0} spawns)", arena.getMaximumPlayers());
+				return;
 			}
 
 			user.sendRawMessage("&a&l✔ &aValidation succeeded! new arena instance: &e{0}", arena.getId());

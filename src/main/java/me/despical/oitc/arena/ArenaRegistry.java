@@ -21,6 +21,7 @@ package me.despical.oitc.arena;
 import me.despical.commons.configuration.ConfigUtils;
 import me.despical.commons.serializer.LocationSerializer;
 import me.despical.oitc.Main;
+import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
@@ -91,6 +93,53 @@ public class ArenaRegistry {
 
 	public boolean isInArena(final Player player) {
 		return this.getArena(player) != null;
+	}
+
+	/**
+	 * Solos arena whose map name matches. Duos rounds use that arena's spawn points.
+	 */
+	@Nullable
+	public Arena getSolosArena(Arena duos) {
+		if (duos == null) {
+			return null;
+		}
+
+		String map = plainMap(duos.getMapName());
+
+		if (map.isEmpty() || map.equals("undefined")) {
+			return null;
+		}
+
+		Arena best = null;
+
+		for (Arena arena : arenas) {
+			if (arena == duos || arena.getMode() != ArenaMode.SOLOS) {
+				continue;
+			}
+
+			if (!plainMap(arena.getMapName()).equals(map)) {
+				continue;
+			}
+
+			if (arena.getPlayerSpawnPoints() == null || arena.getPlayerSpawnPoints().size() < arena.getMaximumPlayers()) {
+				continue;
+			}
+
+			if (best == null || (arena.isReady() && !best.isReady()) || (arena.isReady() == best.isReady() && arena.getPlayerSpawnPoints().size() > best.getPlayerSpawnPoints().size())) {
+				best = arena;
+			}
+		}
+
+		return best;
+	}
+
+	private static String plainMap(String name) {
+		if (name == null) {
+			return "";
+		}
+
+		String stripped = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', name));
+		return stripped == null ? "" : stripped.trim().toLowerCase(Locale.ENGLISH);
 	}
 
 	/**
