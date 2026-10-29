@@ -51,8 +51,7 @@ Commands:
       - "&l----------------------"
 
 # In game scoreboard messages.
-# Don't use more than 48 characters if you use old versions of Minecraft!
-# Can be used up to 144 characters in 1.14 and higher versions.
+# Keep each line within 48 characters. That is the Spigot 1.8.8 scoreboard limit.
 Scoreboard:
   Title: "&e&lOITC"
   Top-Player-Format: "&f%score% &6%player%"

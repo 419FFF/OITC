@@ -61,7 +61,7 @@ public class UserManager {
 	}
 
 	public Set<User> getUsers() {
-		return Set.copyOf(users.values());
+		return Collections.unmodifiableSet(new HashSet<User>(users.values()));
 	}
 
 	public void saveAllStatistic(User user) {

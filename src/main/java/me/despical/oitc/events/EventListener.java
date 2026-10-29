@@ -46,12 +46,6 @@ public abstract class EventListener implements Listener {
 		this.plugin.getServer().getPluginManager().registerEvents(this, plugin);
 	}
 
-	protected final void registerIf(boolean cond, Listener listener) {
-		if (!cond) return;
-
-		plugin.getServer().getPluginManager().registerEvents(listener, plugin);
-	}
-
 	public static void registerEvents(Main plugin) {
 		final Class<?>[] listeners = {SpectatorEvents.class, Events.class, SpectatorItemEvents.class, GameItemEvents.class};
 

@@ -156,7 +156,7 @@ public class ScoreboardManager {
 		List<String> names = leaderboard.keySet()
 			.stream()
 			.map(Player::getName)
-			.toList();
+			.collect(Collectors.toList());
 
 		return rank < leaderboard.size() ? names.get(rank) : "";
 	}

@@ -154,7 +154,7 @@ public class ArenaManager {
 
 			player.sendMessage(chatManager.prefixedMessage("In-Game.You-Are-Spectator"));
 			player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
-			player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false, false));
+			player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false));
 			player.setAllowFlight(true);
 			player.setFlying(true);
 

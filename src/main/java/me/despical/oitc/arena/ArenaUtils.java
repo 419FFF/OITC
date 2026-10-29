@@ -19,11 +19,11 @@
 package me.despical.oitc.arena;
 
 import me.despical.commons.miscellaneous.PlayerUtils;
-import me.despical.commons.reflection.XReflection;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scoreboard.NameTagVisibility;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
@@ -80,16 +80,15 @@ public class ArenaUtils {
 		}
 	}
 
-	private final static boolean isLegacy = !XReflection.supports(9);
 	private final static boolean hide = plugin.getOption(ConfigPreferences.Option.HIDE_PLAYERS);
-	private final static boolean isNameTagsSupported = !isLegacy && plugin.getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN);
+	private final static boolean nameTagsHidden = plugin.getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN);
 
 	public static boolean shouldHide() {
 		return hide;
 	}
 
 	public static void updateNameTagsVisibility(Player p) {
-		if (!isNameTagsSupported) return;
+		if (!nameTagsHidden) return;
 
 		for (Player players : plugin.getServer().getOnlinePlayers()) {
 			Arena arena = plugin.getArenaRegistry().getArena(players);
@@ -111,12 +110,12 @@ public class ArenaUtils {
 			}
 
 			team.setCanSeeFriendlyInvisibles(false);
-			team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+			team.setNameTagVisibility(NameTagVisibility.NEVER);
 
 			if (arena.getArenaState() == ArenaState.IN_GAME) {
-				team.addEntry(p.getName());
+				team.addPlayer(p);
 			} else {
-				team.removeEntry(p.getName());
+				team.removePlayer(p);
 			}
 
 			players.setScoreboard(scoreboard);

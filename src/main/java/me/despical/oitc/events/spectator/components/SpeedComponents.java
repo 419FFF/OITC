@@ -52,7 +52,7 @@ public class SpeedComponents implements SpectatorSettingComponent {
 			.build(), e -> {
 				player.removePotionEffect(PotionEffectType.SPEED);
 				player.setFlySpeed(0.2f);
-				player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 1, false, false));
+				player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 1, false));
 		}),3,1);
 
 		pane.addItem(new GuiItem(new ItemBuilder(XMaterial.IRON_BOOTS)
@@ -60,7 +60,7 @@ public class SpeedComponents implements SpectatorSettingComponent {
 			.build(), e -> {
 				player.removePotionEffect(PotionEffectType.SPEED);
 				player.setFlySpeed(0.25f);
-				player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 2, false, false));
+				player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 2, false));
 		}),4,1);
 
 		pane.addItem(new GuiItem(new ItemBuilder(XMaterial.GOLDEN_BOOTS)
@@ -68,7 +68,7 @@ public class SpeedComponents implements SpectatorSettingComponent {
 			.build(), e -> {
 				player.removePotionEffect(PotionEffectType.SPEED);
 				player.setFlySpeed(0.3f);
-				player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 3, false, false));
+				player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 3, false));
 		}),5,1);
 
 		pane.addItem(new GuiItem(new ItemBuilder(Material.DIAMOND_BOOTS)
@@ -76,7 +76,7 @@ public class SpeedComponents implements SpectatorSettingComponent {
 			.build(), e -> {
 				player.removePotionEffect(PotionEffectType.SPEED);
 				player.setFlySpeed(0.35f);
-				player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 4, false, false));
+				player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 4, false));
 		}),6,1);
 	}
 }

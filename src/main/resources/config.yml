@@ -42,9 +42,8 @@ Respawn-Protection:
 # Should we create some cool scoreboards?
 Scoreboard-Enabled: true
 
-# See messages.yml for game bar messages.
-# Should we create a game bar for in-game players?
-Game-Bar-Enabled: true
+# Spigot 1.8.8 has no boss bar, so this option is ignored.
+Game-Bar-Enabled: false
 
 # Should we hook into bungee cord? (If you want to use arena per server option)
 # You STILL need to use external addon for HUB server game signs
@@ -77,7 +76,7 @@ Chat-Format-Enabled: true
 # It will disable the separated chat.
 Disable-Separate-Chat: false
 
-# The delay between hitting players. ONLY EFFECTED in Minecraft 1.9+
+# Spigot 1.8.8 has no attack cooldown, so this value is unused.
 Hit-Cooldown-Delay: 20
 
 # Basic permissions for game, permissions explained here: https://github.com/Despical/OITC/wiki/Commands-and-permissions#basic-permissions

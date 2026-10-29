@@ -19,6 +19,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 
 import static me.despical.oitc.api.StatsStorage.StatisticType.*;
 
@@ -65,7 +66,7 @@ public class PlayerCommands extends AbstractCommandHandler {
 			.filter(arena -> arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING))
 			.filter(arena -> arena.getPlayers().size() < arena.getMaximumPlayers())
 			.sorted(Comparator.comparing(arena -> arena.getPlayers().size()))
-			.toList();
+			.collect(Collectors.toList());
 		Player player = arguments.getSender();
 
 		if (!arenas.isEmpty()) {
@@ -190,7 +191,8 @@ public class PlayerCommands extends AbstractCommandHandler {
 			} catch (NullPointerException ex) {
 				UUID current = (UUID) stats.keySet().toArray()[stats.keySet().toArray().length - 1];
 
-				if (plugin.getUserManager().getDatabase() instanceof MySQLStatistics mySQLManager) {
+				if (plugin.getUserManager().getDatabase() instanceof MySQLStatistics) {
+					MySQLStatistics mySQLManager = (MySQLStatistics) plugin.getUserManager().getDatabase();
 					try (Connection connection = mySQLManager.getDatabase().getConnection()) {
 						Statement statement = connection.createStatement();
 						ResultSet set = statement.executeQuery("SELECT name FROM " + ((MySQLStatistics) plugin.getUserManager().getDatabase()).getTableName() + " WHERE UUID='" + current.toString() + "'");
