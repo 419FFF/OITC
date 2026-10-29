@@ -72,6 +72,12 @@ public class ArenaManager {
 			return;
 		}
 
+		if (arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)
+			&& (plugin.getLobbyManager() == null || !plugin.getLobbyManager().isSet())) {
+			player.sendMessage(chatManager.prefixedRawMessage("&cThe lobby is not set yet. An admin has to run &e/oitc setlobby&c."));
+			return;
+		}
+
 		User user = plugin.getUserManager().getUser(player);
 
 		if (!plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {

@@ -31,6 +31,42 @@ import static me.despical.oitc.api.StatsStorage.StatisticType.*;
 public class PlayerCommands extends AbstractCommandHandler {
 
 	@Command(
+		name = "oitc.arenas",
+		usage = "/oitc arenas [solos|1v1|duos]",
+		desc = "Opens the arena selector for one mode.",
+		senderType = Command.SenderType.PLAYER
+	)
+	public void arenasCommand(CommandArguments arguments) {
+		openSelector(arguments);
+	}
+
+	@Command(
+		name = "oitc.gui",
+		usage = "/oitc gui [solos|1v1|duos]",
+		desc = "Opens the arena selector for one mode.",
+		senderType = Command.SenderType.PLAYER
+	)
+	public void guiCommand(CommandArguments arguments) {
+		openSelector(arguments);
+	}
+
+	private void openSelector(CommandArguments arguments) {
+		Player player = arguments.getSender();
+		String group = "solos";
+
+		if (!arguments.isArgumentsEmpty()) {
+			if (me.despical.oitc.arena.ArenaMode.fromString(arguments.getArgument(0)) == null) {
+				player.sendMessage(chatManager.prefixedRawMessage("&cUnknown mode. Use &esolos&c, &e1v1 &cor &eduos&c."));
+				return;
+			}
+
+			group = arguments.getArgument(0);
+		}
+
+		plugin.getArenaSelectorGUI().open(player, group);
+	}
+
+	@Command(
 		name = "oitc.join",
 		usage = "/oitc join <arena>",
 		senderType = Command.SenderType.PLAYER

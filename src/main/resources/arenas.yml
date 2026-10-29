@@ -2,9 +2,9 @@ instances:
   default:
     ready: false
     mapName: default
+    # solos (max 6), 1v1 (max 2) or duos (max 12)
+    mode: solos
     minimumPlayers: 2
-    maximumPlayers: 10
-    lobbyLocation: world, -994.000, 4.000, 853.000, 0.000, 0.000
-    endLocation: world, -994.000, 4.000, 853.000, 0.000, 0.000
+    maximumPlayers: 6
     playersSpawnPoints: []
     signs: []

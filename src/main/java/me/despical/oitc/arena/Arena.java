@@ -57,12 +57,12 @@ public class Arena extends BukkitRunnable {
 
 	private final Set<Player> players;
 	private final Map<ArenaOption, Integer> arenaOptions;
-	private final Map<GameLocation, Location> gameLocations;
 
 	private boolean forceStart;
 	private boolean ready;
 	private boolean taskStarted;
 	private String mapName = "";
+	private ArenaMode mode = ArenaMode.SOLOS;
 	private ArenaState arenaState = ArenaState.INACTIVE;
 	private List<Location> playerSpawnPoints;
 
@@ -71,7 +71,6 @@ public class Arena extends BukkitRunnable {
 		this.players = new HashSet<>();
 		this.playerSpawnPoints = new ArrayList<>();
 		this.arenaOptions = new EnumMap<>(ArenaOption.class);
-		this.gameLocations = new EnumMap<>(GameLocation.class);
 		this.scoreboardManager = new ScoreboardManager(plugin, this);
 		this.gameBarManager = new GameBarManager(this, plugin);
 
@@ -137,23 +136,48 @@ public class Arena extends BukkitRunnable {
 	}
 
 	public void setMaximumPlayers(int maximumPlayers) {
-		setOptionValue(ArenaOption.MAXIMUM_PLAYERS, maximumPlayers);
+		int cap = mode == null ? maximumPlayers : mode.getMaximumPlayers();
+		setOptionValue(ArenaOption.MAXIMUM_PLAYERS, Math.max(2, Math.min(cap, maximumPlayers)));
+	}
+
+	public ArenaMode getMode() {
+		return mode;
+	}
+
+	public String getGroup() {
+		return mode.getId();
+	}
+
+	/**
+	 * Applies a mode preset and sets the player cap to that preset.
+	 */
+	public void applyMode(ArenaMode mode) {
+		this.mode = mode == null ? ArenaMode.SOLOS : mode;
+		setOptionValue(ArenaOption.MAXIMUM_PLAYERS, this.mode.getMaximumPlayers());
+
+		if (getMinimumPlayers() > getMaximumPlayers()) {
+			setMinimumPlayers(getMaximumPlayers());
+		}
+	}
+
+	public void setMode(ArenaMode mode) {
+		this.mode = mode == null ? ArenaMode.SOLOS : mode;
+
+		if (getMaximumPlayers() > this.mode.getMaximumPlayers()) {
+			setOptionValue(ArenaOption.MAXIMUM_PLAYERS, this.mode.getMaximumPlayers());
+		}
+
+		if (getMinimumPlayers() > getMaximumPlayers()) {
+			setMinimumPlayers(getMaximumPlayers());
+		}
 	}
 
 	public Location getLobbyLocation() {
-		return gameLocations.get(GameLocation.LOBBY);
-	}
-
-	public void setLobbyLocation(Location loc) {
-		gameLocations.put(GameLocation.LOBBY, loc);
+		return plugin.getLobbyManager() == null ? null : plugin.getLobbyManager().getLobbyLocation();
 	}
 
 	public Location getEndLocation() {
-		return gameLocations.get(GameLocation.END);
-	}
-
-	public void setEndLocation(Location endLoc) {
-		gameLocations.put(GameLocation.END, endLoc);
+		return getLobbyLocation();
 	}
 
 	public int getGameplayTime() {
@@ -200,11 +224,14 @@ public class Arena extends BukkitRunnable {
 		Location location = getLobbyLocation();
 
 		if (location == null) {
-			plugin.getLogger().warning("Lobby location isn't initialized for arena " + id);
+			plugin.getLogger().warning("The global lobby is not set. Use /oitc setlobby");
 			return;
 		}
 
 		player.teleport(location);
+		player.setFoodLevel(20);
+		player.setSaturation(20F);
+		player.setFireTicks(0);
 	}
 
 	public Location getRandomSpawnPoint() {
@@ -253,16 +280,17 @@ public class Arena extends BukkitRunnable {
 			return;
 		}
 
-		Location location = getEndLocation();
+		Location location = getLobbyLocation();
 
 		if (location == null) {
-			location = getLobbyLocation();
-			plugin.getLogger().warning(String.format("Couldn't teleport %s to end location for arena %s because it isn't initialized!", player.getName(), id));
+			plugin.getLogger().warning(String.format("Couldn't teleport %s to the lobby because /oitc setlobby has not been used yet.", player.getName()));
+			return;
 		}
 
-		if (location != null) {
-			player.teleport(location);
-		}
+		player.teleport(location);
+		player.setFoodLevel(20);
+		player.setSaturation(20F);
+		player.setFireTicks(0);
 	}
 
 	public List<Location> getPlayerSpawnPoints() {
@@ -487,9 +515,5 @@ public class Arena extends BukkitRunnable {
 				setArenaState(ArenaState.WAITING_FOR_PLAYERS);
 				break;
 		}
-	}
-
-	public enum GameLocation {
-		LOBBY, END
 	}
 }

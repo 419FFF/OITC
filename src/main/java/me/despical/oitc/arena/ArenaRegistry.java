@@ -28,7 +28,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
@@ -91,6 +93,47 @@ public class ArenaRegistry {
 		return this.getArena(player) != null;
 	}
 
+	/**
+	 * Arenas of one mode, waiting games first and fuller games before empty ones.
+	 * {@code default} and {@code all} return every ready arena.
+	 */
+	public List<Arena> getSortedArenas(String group) {
+		List<Arena> sorted = new ArrayList<Arena>();
+		boolean all = group == null || group.isEmpty() || group.equalsIgnoreCase("default") || group.equalsIgnoreCase("all");
+
+		for (Arena arena : arenas) {
+			if (!arena.isReady()) {
+				continue;
+			}
+
+			if (all || group.equalsIgnoreCase(arena.getGroup())) {
+				sorted.add(arena);
+			}
+		}
+
+		sorted.sort(Comparator.<Arena>comparingInt(arena -> stateOrder(arena.getArenaState()))
+			.thenComparing(Comparator.comparingInt((Arena arena) -> arena.getPlayers().size()).reversed()));
+
+		return sorted;
+	}
+
+	private int stateOrder(ArenaState state) {
+		switch (state) {
+			case WAITING_FOR_PLAYERS:
+				return 0;
+			case STARTING:
+				return 1;
+			case IN_GAME:
+				return 2;
+			case ENDING:
+				return 3;
+			case RESTARTING:
+				return 4;
+			default:
+				return 5;
+		}
+	}
+
 	private void registerArenas() {
 		this.arenas.clear();
 
@@ -111,13 +154,27 @@ public class ArenaRegistry {
 			this.registerArena(arena);
 
 			arena.setReady(config.getBoolean(path + "ready"));
-			arena.setMinimumPlayers(config.getInt(path + "minimumPlayers", 2));
-			arena.setMaximumPlayers(config.getInt(path + "maximumPlayers", 10));
 			arena.setMapName(config.getString(path + "mapName", "undefined"));
 			arena.setPlayerSpawnPoints(config.getStringList(path + "playersSpawnPoints").stream().map(LocationSerializer::fromString).collect(Collectors.toList()));
-			arena.setLobbyLocation(LocationSerializer.fromString(config.getString(path + "lobbyLocation")));
-			arena.setEndLocation(LocationSerializer.fromString(config.getString(path + "endLocation")));
 
+			ArenaMode mode = ArenaMode.fromString(config.getString(path + "mode", ""));
+
+			if (mode == null) {
+				mode = ArenaMode.fromMaximum(config.getInt(path + "maximumPlayers", ArenaMode.SOLOS.getMaximumPlayers()));
+			}
+
+			arena.setMode(mode);
+			arena.setMinimumPlayers(config.getInt(path + "minimumPlayers", 2));
+			arena.setMaximumPlayers(config.getInt(path + "maximumPlayers", mode.getMaximumPlayers()));
+
+			if (!config.getString(path + "mode", "").equalsIgnoreCase(mode.getId())
+				|| config.getInt(path + "maximumPlayers") != arena.getMaximumPlayers()
+				|| config.getInt(path + "minimumPlayers") != arena.getMinimumPlayers()) {
+				config.set(path + "mode", mode.getId());
+				config.set(path + "minimumPlayers", arena.getMinimumPlayers());
+				config.set(path + "maximumPlayers", arena.getMaximumPlayers());
+				ConfigUtils.saveConfig(plugin, config, "arenas");
+			}
 
 			if (!arena.isReady()) {
 				plugin.getLogger().log(Level.WARNING, "Setup of arena ''{0}'' is not finished yet!", id);

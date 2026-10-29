@@ -6,11 +6,11 @@ import me.despical.commandframework.annotations.Command;
 import me.despical.commandframework.annotations.Completer;
 import me.despical.commons.configuration.ConfigUtils;
 import me.despical.commons.miscellaneous.MiscUtils;
-import me.despical.commons.serializer.LocationSerializer;
 import me.despical.commons.string.StringMatcher;
 import me.despical.commons.util.Strings;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaManager;
+import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
 import me.despical.oitc.menu.setup.ArenaEditorMenu;
 import me.despical.oitc.user.User;
@@ -82,7 +82,7 @@ public class AdminCommands extends AbstractCommandHandler {
 		name = "oitc.create",
 		permission = "oitc.admin.create",
 		desc = "Create an arena with default configuration.",
-		usage = "/oitc create <arena name>",
+		usage = "/oitc create <arena name> [solos|1v1|duos]",
 		senderType = Command.SenderType.PLAYER
 	)
 	public void createCommand(CommandArguments arguments) {
@@ -94,6 +94,16 @@ public class AdminCommands extends AbstractCommandHandler {
 		}
 
 		String id = arguments.getArgument(0);
+		ArenaMode mode = ArenaMode.SOLOS;
+
+		if (arguments.getArguments().length > 1) {
+			mode = ArenaMode.fromString(arguments.getArgument(1));
+
+			if (mode == null) {
+				player.sendMessage(chatManager.prefixedRawMessage("&cUnknown mode. Use &esolos&c, &e1v1 &cor &eduos&c."));
+				return;
+			}
+		}
 
 		if (arenaRegistry.isArena(id)) {
 			player.sendMessage(chatManager.prefixedRawMessage("&cArena with that ID already contains!"));
@@ -106,10 +116,9 @@ public class AdminCommands extends AbstractCommandHandler {
 
 		config.set(path + "ready", false);
 		config.set(path + "mapName", id);
+		config.set(path + "mode", mode.getId());
 		config.set(path + "minimumPlayers", 2);
-		config.set(path + "maximumPlayers", 10);
-		config.set(path + "lobbyLocation", LocationSerializer.SERIALIZED_LOCATION);
-		config.set(path + "endLocation", LocationSerializer.SERIALIZED_LOCATION);
+		config.set(path + "maximumPlayers", mode.getMaximumPlayers());
 		config.set(path + "playersSpawnPoints", new ArrayList<>());
 		config.set(path + "signs", new ArrayList<>());
 
@@ -117,19 +126,43 @@ public class AdminCommands extends AbstractCommandHandler {
 
 		Arena arena = new Arena(id);
 		arena.setMapName(id);
-		arena.setLobbyLocation(LocationSerializer.DEFAULT_LOCATION);
-		arena.setEndLocation(LocationSerializer.DEFAULT_LOCATION);
+		arena.applyMode(mode);
+		arena.setMinimumPlayers(2);
 
 		arenaRegistry.registerArena(arena);
 
 		player.sendMessage(chatManager.coloredRawMessage("&l--------------------------------------------"));
-		MiscUtils.sendCenteredMessage(player, "&eInstance &a&l" + id + " &ecreated!");
+		MiscUtils.sendCenteredMessage(player, "&eInstance &a&l" + id + " &ecreated! &7(" + mode.getDisplayName() + ", max " + mode.getMaximumPlayers() + ")");
 		player.sendMessage("");
 		MiscUtils.sendCenteredMessage(player, "&aEdit this arena via /oitc edit &6" + id + "&a!");
 		player.sendMessage("");
 		MiscUtils.sendCenteredMessage(player, "&6Don't know where to start? Check out our wiki:");
 		MiscUtils.sendCenteredMessage(player, "&7https://www.github.com/Despical/OITC/wiki");
 		player.sendMessage(chatManager.coloredRawMessage("&l--------------------------------------------"));
+	}
+
+	@Command(
+		name = "oitc.setlobby",
+		permission = "oitc.admin.setlobby",
+		desc = "Sets the lobby every arena sends players to.",
+		usage = "/oitc setlobby",
+		senderType = Command.SenderType.PLAYER
+	)
+	public void setLobbyCommand(CommandArguments arguments) {
+		Player player = arguments.getSender();
+
+		if (arenaRegistry.isInArena(player)) {
+			player.sendMessage(chatManager.prefixedRawMessage("&cLeave your game before setting the lobby."));
+			return;
+		}
+
+		if (!plugin.getLobbyManager().setLobbyLocation(player.getLocation())) {
+			player.sendMessage(chatManager.prefixedRawMessage("&cCould not save the lobby location."));
+			return;
+		}
+
+		player.sendMessage(chatManager.prefixedRawMessage("&6Lobby location set! &7Every arena sends players here."));
+		player.sendMessage(chatManager.prefixedRawMessage("&7Run &e/oitc setlobby &7again to replace it."));
 	}
 
 	@Command(
@@ -334,7 +367,7 @@ public class AdminCommands extends AbstractCommandHandler {
 		final String args[] = arguments.getArguments(), arg = args[0];
 
 		if (args.length == 1) {
-			return StringUtil.copyPartialMatches(arg, arguments.hasPermission("oitc.admin") ? commands : Arrays.asList("top", "stats", "join", "leave", "randomjoin"), completions);
+			return StringUtil.copyPartialMatches(arg, arguments.hasPermission("oitc.admin") ? commands : Arrays.asList("top", "stats", "join", "leave", "randomjoin", "arenas", "gui"), completions);
 		}
 
 		if (args.length == 2) {
@@ -346,11 +379,19 @@ public class AdminCommands extends AbstractCommandHandler {
 				return StringUtil.copyPartialMatches(args[1], plugin.getServer().getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList()), completions);
 			}
 
+			if (arg.equalsIgnoreCase("arenas") || arg.equalsIgnoreCase("gui")) {
+				return StringUtil.copyPartialMatches(args[1], Arrays.asList("solos", "1v1", "duos"), completions);
+			}
+
 			if (Arrays.asList("delete", "edit", "join").contains(arg)) {
 				final List<String> arenas = arenaRegistry.getArenas().stream().map(Arena::getId).sorted().collect(Collectors.toList());
 
 				return StringUtil.copyPartialMatches(args[1], arenas, completions);
 			}
+		}
+
+		if (args.length == 3 && arg.equalsIgnoreCase("create")) {
+			return StringUtil.copyPartialMatches(args[2], Arrays.asList("solos", "1v1", "duos"), completions);
 		}
 
 		return completions;

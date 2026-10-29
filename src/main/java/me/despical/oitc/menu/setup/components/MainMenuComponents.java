@@ -50,20 +50,17 @@ public class MainMenuComponents extends AbstractComponent {
 		final FileConfiguration config = ConfigUtils.getConfig(plugin, "arenas");
 		final ItemBuilder readyItem = new ItemBuilder(XMaterial.LIME_STAINED_GLASS_PANE).name("&aArena is registered properly!");
 		final ItemBuilder notReadyItem = new ItemBuilder(XMaterial.BLACK_STAINED_GLASS_PANE).name("&cArena configuration is not validated yet!");
-		final ItemBuilder lobbyLocationsItem = new ItemBuilder(XMaterial.WHITE_TERRACOTTA).name("    &e&lSet Lobby/End Locations").lore("&7Click to set start and end locations.").lore("", "&7Lobby Location: " + isOptionDoneBool("lobbyLocation", config), "&7End Location:    " + isOptionDoneBool("endLocation", config));
+		final ItemBuilder modeItem = new ItemBuilder(XMaterial.WHITE_TERRACOTTA).name("        &e&lSet Game Mode").lore("&7Click to pick Solos, 1v1 or Duos.").lore("", "&7Mode: &f" + arena.getMode().getDisplayName(), "&7Player cap: &f" + arena.getMode().getMaximumPlayers()).enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
 		final ItemBuilder spawnPointsItem = new ItemBuilder(XMaterial.BLACK_TERRACOTTA).name("&e&l       Add Player Spawn Point").lore("&7      Click to add player spawn point.").lore("", isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config));
 		final ItemBuilder playerAmountsItem = new ItemBuilder(XMaterial.GLOWSTONE_DUST).name("   &e&lSet Min/Max Players").lore(" &7Click to set player amounts.").lore("", "&a✔ &7Minimum  Players Amount: &8" + arena.getMinimumPlayers()).lore("&a✔ &7Maximum Players Amount: &8" + arena.getMaximumPlayers()).enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
 		final ItemBuilder mapNameItem = new ItemBuilder(XMaterial.NAME_TAG).name("    &e&lSet Map Name").lore("&7Click to set map name.").lore("", "&7Currently: " + arena.getMapName()).enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
-
-		if (isOptionDoneBoolean("lobbyLocation", config) && isOptionDoneBoolean("endLocation", config))
-			lobbyLocationsItem.enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
 
 		if (isOptionDoneListBoolean("playerSpawnPoints", arena.getMaximumPlayers(), config))
 			spawnPointsItem.enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
 
 		pane.fillWith(arena.isReady() ? readyItem.build() : notReadyItem.build());
 		pane.fillProgressBorder(GuiItem.of(readyItem.build()), GuiItem.of(notReadyItem.build()), arena.isReady() ? 100 : 0);
-		pane.addItem(GuiItem.of(lobbyLocationsItem.build(), event -> this.gui.setPage("   Set LOBBY and END locations", 3, 1)), 1, 1);
+		pane.addItem(GuiItem.of(modeItem.build(), event -> this.gui.setPage("        Set the game mode", 3, 1)), 1, 1);
 		pane.addItem(GuiItem.of(playerAmountsItem.build(), event -> this.gui.setPage(" Set MIN and MAX player amount", 3, 2)), 5, 1);
 
 		pane.addItem(GuiItem.of(mapNameItem.build(), event -> {
@@ -208,14 +205,12 @@ public class MainMenuComponents extends AbstractComponent {
 				return;
 			}
 
-			String[] locations = {"lobbyLocation", "endLocation"}, spawns = {"playersSpawnPoints"};
-
-			for (String location : locations) {
-				if (!config.isSet(path + location) || LocationSerializer.isDefaultLocation(config.getString(path + location))) {
-					user.sendRawMessage("&c&l✘ &cArena validation failed! Please configure following spawn properly: {0} (cannot be world spawn location)", location);
-					return;
-				}
+			if (plugin.getLobbyManager() == null || !plugin.getLobbyManager().isSet()) {
+				user.sendRawMessage("&c&l✘ &cArena validation failed! Set the shared lobby first with &e/oitc setlobby&c.");
+				return;
 			}
+
+			String[] spawns = {"playersSpawnPoints"};
 
 			for (String spawn : spawns) {
 				if (!config.isSet(path + spawn) || config.getStringList(path + spawn).size() < arena.getMaximumPlayers()) {
@@ -232,11 +227,10 @@ public class MainMenuComponents extends AbstractComponent {
 			arena.setArenaState(ArenaState.WAITING_FOR_PLAYERS);
 			arena.setReady(true);
 			arena.setPlayerSpawnPoints(config.getStringList(path + "playersSpawnPoints").stream().map(LocationSerializer::fromString).collect(Collectors.toList()));
+			arena.setMode(me.despical.oitc.arena.ArenaMode.fromString(config.getString(path + "mode", arena.getMode().getId())));
 			arena.setMinimumPlayers(config.getInt(path + "minimumPlayers"));
 			arena.setMaximumPlayers(config.getInt(path + "maximumPlayers"));
 			arena.setMapName(config.getString(path + "mapName"));
-			arena.setLobbyLocation(LocationSerializer.fromString(config.getString(path + "lobbyLocation")));
-			arena.setEndLocation(LocationSerializer.fromString(config.getString(path + "endLocation")));
 			arena.start();
 
 			plugin.getSignManager().getArenaSigns().stream().filter(arenaSign -> arenaSign.getArena().equals(arena)).map(ArenaSign::getSign)

@@ -88,7 +88,11 @@ public class Events extends EventListener {
 
 		if (arena != null) {
 			plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-				eventPlayer.teleport(arena.getEndLocation());
+				org.bukkit.Location lobby = arena.getEndLocation();
+
+				if (lobby != null) {
+					eventPlayer.teleport(lobby);
+				}
 
 				teleportToEnd.remove(eventPlayer.getUniqueId());
 			}, 1L);

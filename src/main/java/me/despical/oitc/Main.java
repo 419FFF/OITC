@@ -28,6 +28,9 @@ import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaRegistry;
 import me.despical.oitc.arena.ArenaUtils;
+import me.despical.oitc.arena.selector.ArenaSelectorGUI;
+import me.despical.oitc.handlers.lobby.LobbyListener;
+import me.despical.oitc.handlers.lobby.LobbyManager;
 import me.despical.oitc.command.AdminCommands;
 import me.despical.oitc.command.PlayerCommands;
 import me.despical.oitc.events.EventListener;
@@ -60,6 +63,8 @@ import java.io.File;
 public class Main extends JavaPlugin {
 
 	private ArenaRegistry arenaRegistry;
+	private ArenaSelectorGUI arenaSelectorGUI;
+	private LobbyManager lobbyManager;
 	private BungeeManager bungeeManager;
 	private RewardsFactory rewardsFactory;
 	private SignManager signManager;
@@ -140,12 +145,15 @@ public class Main extends JavaPlugin {
 
 		configPreferences = new ConfigPreferences(this);
 		chatManager = new ChatManager(this);
+		lobbyManager = new LobbyManager(this);
+		new LobbyListener(this);
 		addonManager = new AddonManager(this);
 		addonManager.register(new me.despical.oitc.addons.OitcAchievements(this));
 		languageManager = new LanguageManager(this);
 		userManager = new UserManager(this);
 		signManager = new SignManager(this);
 		arenaRegistry = new ArenaRegistry(this);
+		arenaSelectorGUI = new ArenaSelectorGUI(this);
 		signManager.loadSigns();
 		rewardsFactory = new RewardsFactory(this);
 		permissionsManager = new PermissionsManager(this);
@@ -188,7 +196,7 @@ public class Main extends JavaPlugin {
 	private void setupConfigurationFiles() {
 		saveDefaultConfig();
 
-		Collections.streamOf("arenas", "bungee", "rewards", "stats", "items", "mysql", "messages").filter(name -> !new File(getDataFolder(),name + ".yml").exists()).forEach(name -> saveResource(name + ".yml", false));
+		Collections.streamOf("arenas", "bungee", "rewards", "stats", "items", "mysql", "messages", "lobby", "arena_selector").filter(name -> !new File(getDataFolder(),name + ".yml").exists()).forEach(name -> saveResource(name + ".yml", false));
 	}
 
 	@NotNull
@@ -240,6 +248,16 @@ public class Main extends JavaPlugin {
 		return arenaRegistry;
 	}
 
+	@NotNull
+	public LobbyManager getLobbyManager() {
+		return lobbyManager;
+	}
+
+	@NotNull
+	public ArenaSelectorGUI getArenaSelectorGUI() {
+		return arenaSelectorGUI;
+	}
+
 	@SuppressWarnings("unused")
 	@NotNull
 	public LanguageManager getLanguageManager() {
@@ -258,6 +276,14 @@ public class Main extends JavaPlugin {
 		this.gameItemManager.reloadItems();
 		this.addonManager.reload();
 		this.rewardsFactory.reload();
+
+		if (lobbyManager != null) {
+			lobbyManager.reload();
+		}
+
+		if (arenaSelectorGUI != null) {
+			arenaSelectorGUI.reload();
+		}
 	}
 
 	private void saveAllUserStatistics() {

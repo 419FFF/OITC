@@ -83,14 +83,21 @@ public class PlayerAmountComponents extends AbstractComponent {
 				item.setAmount(2);
 			}
 
+			if (item.getAmount() > arena.getMode().getMaximumPlayers()) {
+				user.sendRawMessage("&c&l✘ {0} arenas hold at most {1} players!", arena.getMode().getDisplayName(), arena.getMode().getMaximumPlayers());
+				amount = arena.getMode().getMaximumPlayers();
+				item.setAmount(amount);
+			}
+
 			if (item.getAmount() > arena.getMaximumPlayers()) {
 				user.sendRawMessage("&c&l✘ Minimum player amount cannot be higher than maximum players amount! Setting both as the same value!");
 
 				arena.setMaximumPlayers(amount);
 
-				config.set(path + "maximumPlayers", amount);
+				config.set(path + "maximumPlayers", arena.getMaximumPlayers());
 
-				item.setAmount(amount);
+				item.setAmount(arena.getMaximumPlayers());
+				amount = arena.getMaximumPlayers();
 			}
 
 			arena.setMinimumPlayers(amount);
@@ -114,6 +121,11 @@ public class PlayerAmountComponents extends AbstractComponent {
 
 				amount = 2;
 				item.setAmount(2);
+			} else if (item.getAmount() > arena.getMode().getMaximumPlayers()) {
+				user.sendRawMessage("&c&l✘ {0} arenas hold at most {1} players!", arena.getMode().getDisplayName(), arena.getMode().getMaximumPlayers());
+
+				amount = arena.getMode().getMaximumPlayers();
+				item.setAmount(amount);
 			} else if (item.getAmount() < arena.getMinimumPlayers()) {
 				user.sendRawMessage("&c&l✘ Maximum player amount cannot be less than minimum player amount! Setting both as the same value!");
 
@@ -125,6 +137,8 @@ public class PlayerAmountComponents extends AbstractComponent {
 			}
 
 			arena.setMaximumPlayers(amount);
+			amount = arena.getMaximumPlayers();
+			item.setAmount(amount);
 			arena.updateSigns();
 
 			config.set(path + "maximumPlayers", amount);

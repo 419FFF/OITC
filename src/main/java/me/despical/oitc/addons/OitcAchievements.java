@@ -30,6 +30,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import java.util.ArrayList;
@@ -71,12 +73,50 @@ public class OitcAchievements extends Addon<Main> {
 
 	@EventHandler
 	public void onStop(OITCGameStopEvent event) {
-		Arena arena = event.getArena();
-		startSize.remove(arena);
-		firstDeath.remove(arena);
-		firstBlood.remove(arena);
+		final Arena arena = event.getArena();
+		final List<UUID> playing = new ArrayList<UUID>();
+
 		for (Player player : arena.getPlayers()) {
-			clear(player.getUniqueId());
+			playing.add(player.getUniqueId());
+		}
+
+		// The winning kill records its stat on the next tick. Clearing the weapon
+		// flags in this event made "win without a sword" and "win without a bow"
+		// unlock after the player had already used them.
+		plugin.getServer().getScheduler().runTaskLater(plugin, new Runnable() {
+			@Override
+			public void run() {
+				startSize.remove(arena);
+				firstDeath.remove(arena);
+				firstBlood.remove(arena);
+
+				for (UUID uuid : playing) {
+					clear(uuid);
+				}
+			}
+		}, 2L);
+	}
+
+	@EventHandler
+	public void onDeath(PlayerDeathEvent event) {
+		Player killer = event.getEntity().getKiller();
+
+		if (killer == null) {
+			return;
+		}
+
+		EntityDamageEvent last = event.getEntity().getLastDamageCause();
+
+		if (last == null) {
+			return;
+		}
+
+		if (last.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK && sword(killer.getItemInHand())) {
+			usedSword.add(killer.getUniqueId());
+		}
+
+		if (last.getCause() == EntityDamageEvent.DamageCause.PROJECTILE) {
+			usedBow.add(killer.getUniqueId());
 		}
 	}
 
