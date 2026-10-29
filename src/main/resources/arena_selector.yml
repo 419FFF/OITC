@@ -1,8 +1,10 @@
 # OITC arena selector.
 #
-# Arenas are grouped by mode. /oitc arenas opens Solos. /oitc arenas 1v1 and
-# /oitc arenas duos open the other groups. The wool buttons at the bottom switch
-# groups without closing the menu.
+# Each menu is one mode. NPCs open them separately:
+#   /oitc arenas solos
+#   /oitc arenas 1v1
+#   /oitc arenas duos
+# /oitc gui takes the same argument. There are no buttons inside the menu.
 #
 # Placeholders:
 #   %arena%       arena id
@@ -106,31 +108,3 @@ Arena-Selector:
     RESTARTING: "Restarting"
     FULL_GAME: "Full"
     INACTIVE: "Inactive"
-
-# Bottom-row buttons. Slot must sit outside Use-Slots.
-Modes:
-  Enabled: true
-  solos:
-    Slot: 47
-    Material: WOOL
-    Data: 5
-    Name: "&a&lSolos"
-    Lore:
-      - "&7Up to 6 players."
-      - "&eClick to view Solos arenas."
-  1v1:
-    Slot: 49
-    Material: WOOL
-    Data: 4
-    Name: "&e&l1v1"
-    Lore:
-      - "&7Two players."
-      - "&eClick to view 1v1 arenas."
-  duos:
-    Slot: 51
-    Material: WOOL
-    Data: 3
-    Name: "&b&lDuos"
-    Lore:
-      - "&7Up to 12 players."
-      - "&eClick to view Duos arenas."

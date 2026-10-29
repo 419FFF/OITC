@@ -27,9 +27,7 @@ import me.despical.oitc.arena.ArenaState;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -37,7 +35,6 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
@@ -49,8 +46,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Arena selector ported from Murder Mystery. Arenas are placed in fixed slots
- * and grouped by mode, so Solos, 1v1 and Duos each have their own list.
+ * Arena selector ported from Murder Mystery. Arenas are placed in fixed slots.
+ * Each open shows one mode. NPCs open Solos, 1v1, or Duos on their own.
  */
 public class ArenaSelectorGUI implements Listener {
 
@@ -134,7 +131,6 @@ public class ArenaSelectorGUI implements Listener {
 
 		inventory.clear();
 		holder.getArenaSlots().clear();
-		holder.getModeSlots().clear();
 
 		ItemStack filler = createFiller();
 
@@ -169,73 +165,6 @@ public class ArenaSelectorGUI implements Listener {
 			holder.getArenaSlots().put(slot, arena.getId());
 			index++;
 		}
-
-		placeModeButtons(holder);
-	}
-
-	private void placeModeButtons(ArenaSelectorHolder holder) {
-		if (!config.getBoolean("Modes.Enabled", true)) {
-			return;
-		}
-
-		ConfigurationSection section = config.getConfigurationSection("Modes");
-
-		if (section == null) {
-			return;
-		}
-
-		Inventory inventory = holder.getInventory();
-
-		for (String key : section.getKeys(false)) {
-			if (key.equalsIgnoreCase("Enabled")) {
-				continue;
-			}
-
-			ArenaMode mode = ArenaMode.fromString(key);
-
-			if (mode == null) {
-				continue;
-			}
-
-			int slot = config.getInt("Modes." + key + ".Slot", -1);
-
-			if (slot < 0 || slot >= inventory.getSize()) {
-				continue;
-			}
-
-			holder.getArenaSlots().remove(slot);
-			inventory.setItem(slot, createModeItem(key, mode, holder.getGroup()));
-			holder.getModeSlots().put(slot, mode.getId());
-		}
-	}
-
-	private ItemStack createModeItem(String key, ArenaMode mode, String openGroup) {
-		String path = "Modes." + key + ".";
-		Material material = matchMaterial(config.getString(path + "Material", "WOOL"), Material.WOOL);
-		ItemStack item = new ItemStack(material, 1, (short) config.getInt(path + "Data", 0));
-		ItemMeta meta = item.getItemMeta();
-
-		if (meta != null) {
-			meta.setDisplayName(colorize(config.getString(path + "Name", "&e" + mode.getDisplayName())));
-			List<String> lore = new ArrayList<String>();
-
-			for (String line : config.getStringList(path + "Lore")) {
-				lore.add(colorize(line));
-			}
-
-			if (!lore.isEmpty()) {
-				meta.setLore(lore);
-			}
-
-			if (mode.getId().equalsIgnoreCase(openGroup)) {
-				meta.addEnchant(Enchantment.DURABILITY, 1, true);
-				meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-			}
-
-			item.setItemMeta(meta);
-		}
-
-		return item;
 	}
 
 	private ItemStack createArenaItem(Arena arena) {
@@ -328,16 +257,6 @@ public class ArenaSelectorGUI implements Listener {
 
 		ArenaSelectorHolder holder = (ArenaSelectorHolder) topInventory.getHolder();
 		Player player = (Player) event.getWhoClicked();
-		String modeId = holder.getModeSlots().get(event.getRawSlot());
-
-		if (modeId != null) {
-			if (!modeId.equalsIgnoreCase(holder.getGroup())) {
-				open(player, modeId);
-			}
-
-			return;
-		}
-
 		String arenaId = holder.getArenaSlots().get(event.getRawSlot());
 
 		if (arenaId == null) {
@@ -444,7 +363,6 @@ public class ArenaSelectorGUI implements Listener {
 
 		private final String group;
 		private final Map<Integer, String> arenaSlots = new HashMap<Integer, String>();
-		private final Map<Integer, String> modeSlots = new HashMap<Integer, String>();
 		private Inventory inventory;
 
 		public ArenaSelectorHolder(String group) {
@@ -457,10 +375,6 @@ public class ArenaSelectorGUI implements Listener {
 
 		public Map<Integer, String> getArenaSlots() {
 			return arenaSlots;
-		}
-
-		public Map<Integer, String> getModeSlots() {
-			return modeSlots;
 		}
 
 		public Inventory getInventory() {
