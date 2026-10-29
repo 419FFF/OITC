@@ -33,6 +33,7 @@ import me.despical.oitc.handlers.lobby.LobbyListener;
 import me.despical.oitc.handlers.lobby.LobbyManager;
 import me.despical.oitc.command.AdminCommands;
 import me.despical.oitc.command.PlayerCommands;
+import me.despical.oitc.command.SpawnCommands;
 import me.despical.oitc.events.EventListener;
 import me.despical.oitc.handlers.BungeeManager;
 import me.despical.oitc.handlers.ChatManager;
@@ -173,6 +174,7 @@ public class Main extends JavaPlugin {
 
 		new AdminCommands();
 		new PlayerCommands();
+		new SpawnCommands();
 
 		if (getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN)) {
 			getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(ArenaUtils::updateNameTagsVisibility), 60, 140);

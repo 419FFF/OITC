@@ -383,6 +383,10 @@ public class AdminCommands extends AbstractCommandHandler {
 				return StringUtil.copyPartialMatches(args[1], Arrays.asList("solos", "1v1", "duos"), completions);
 			}
 
+			if (arg.equalsIgnoreCase("spawns")) {
+				return StringUtil.copyPartialMatches(args[1], Arrays.asList("copy", "paste"), completions);
+			}
+
 			if (Arrays.asList("delete", "edit", "join").contains(arg)) {
 				final List<String> arenas = arenaRegistry.getArenas().stream().map(Arena::getId).sorted().collect(Collectors.toList());
 
@@ -392,6 +396,20 @@ public class AdminCommands extends AbstractCommandHandler {
 
 		if (args.length == 3 && arg.equalsIgnoreCase("create")) {
 			return StringUtil.copyPartialMatches(args[2], Arrays.asList("solos", "1v1", "duos"), completions);
+		}
+
+		if (args.length == 3 && arg.equalsIgnoreCase("spawns") && (args[1].equalsIgnoreCase("copy") || args[1].equalsIgnoreCase("paste"))) {
+			final List<String> arenas = arenaRegistry.getArenas().stream().map(Arena::getId).sorted().collect(Collectors.toList());
+
+			return StringUtil.copyPartialMatches(args[2], arenas, completions);
+		}
+
+		if (args.length >= 4 && arg.equalsIgnoreCase("spawns") && args[1].equalsIgnoreCase("copy")) {
+			return StringUtil.copyPartialMatches(args[args.length - 1], Arrays.asList("all"), completions);
+		}
+
+		if (args.length >= 4 && arg.equalsIgnoreCase("spawns") && args[1].equalsIgnoreCase("paste")) {
+			return StringUtil.copyPartialMatches(args[args.length - 1], Arrays.asList("append", "-o"), completions);
 		}
 
 		return completions;

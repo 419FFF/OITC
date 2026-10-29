@@ -6,6 +6,8 @@ softdepend:
   - PlaceholderAPI
   - Multiverse-Core
   - ProtocolLib
+  - WorldEdit
+  - FastAsyncWorldEdit
 
 permissions:
   oitc.admin.*:
@@ -21,6 +23,7 @@ permissions:
       oitc.admin.stop: true
       oitc.admin.forcestart: true
       oitc.admin.setlobby: true
+      oitc.admin.spawns: true
       oitc.admin.addsign: true
       oitc.admin.sign.create: true
       oitc.admin.sign.break: true
