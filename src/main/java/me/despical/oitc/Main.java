@@ -36,6 +36,7 @@ import me.despical.oitc.command.PlayerCommands;
 import me.despical.oitc.events.EventListener;
 import me.despical.oitc.handlers.BungeeManager;
 import me.despical.oitc.handlers.ChatManager;
+import me.despical.oitc.handlers.ClearWeather;
 import me.despical.oitc.handlers.PermissionsManager;
 import me.despical.oitc.handlers.PlaceholderManager;
 import me.despical.oitc.handlers.items.GameItemManager;
@@ -147,6 +148,7 @@ public class Main extends JavaPlugin {
 		chatManager = new ChatManager(this);
 		lobbyManager = new LobbyManager(this);
 		new LobbyListener(this);
+		new ClearWeather(this);
 		addonManager = new AddonManager(this);
 		addonManager.register(new me.despical.oitc.addons.OitcAchievements(this));
 		languageManager = new LanguageManager(this);
