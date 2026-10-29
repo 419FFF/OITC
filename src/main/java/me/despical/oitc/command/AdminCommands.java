@@ -201,6 +201,53 @@ public class AdminCommands extends AbstractCommandHandler {
 	}
 
 	@Command(
+		name = "oitc.rename",
+		permission = "oitc.admin.rename",
+		desc = "Rename an arena. This changes the arena id, not the map name.",
+		usage = "/oitc rename <arena> <new name>"
+	)
+	public void renameCommand(CommandArguments arguments) {
+		if (arguments.getArguments().length != 2) {
+			arguments.sendMessage(chatManager.prefixedRawMessage("&cUsage: &e/oitc rename <arena> <new name>"));
+			return;
+		}
+
+		String oldId = arguments.getArgument(0);
+		String newId = arguments.getArgument(1);
+		Arena arena = arenaRegistry.getArena(oldId);
+
+		if (arena == null) {
+			arguments.sendMessage(chatManager.prefixedMessage("commands.no_arena_like_that"));
+			return;
+		}
+
+		if (oldId.equals(newId)) {
+			arguments.sendMessage(chatManager.prefixedRawMessage("&cThat arena is already named &e" + oldId + "&c."));
+			return;
+		}
+
+		if (!validArenaId(newId)) {
+			arguments.sendMessage(chatManager.prefixedRawMessage("&cThat name can't be used. Use letters, numbers, _ or -, and don't use &edefault&c."));
+			return;
+		}
+
+		if (arenaRegistry.isArena(newId) || ConfigUtils.getConfig(plugin, "arenas").isConfigurationSection("instances." + newId)) {
+			arguments.sendMessage(chatManager.prefixedRawMessage("&cAn arena named &e" + newId + " &calready exists."));
+			return;
+		}
+
+		String mapName = arena.getMapName();
+
+		if (!arenaRegistry.renameArena(arena, newId)) {
+			arguments.sendMessage(chatManager.prefixedRawMessage("&cCouldn't rename &e" + oldId + "&c. Its saved data is missing."));
+			return;
+		}
+
+		arguments.sendMessage(chatManager.prefixedRawMessage("&aRenamed &e" + oldId + " &ato &e" + newId + "&a."));
+		arguments.sendMessage(chatManager.prefixedRawMessage("&7Join, edit, and signs use &e" + newId + "&7. The map name is still &e" + mapName + "&7."));
+	}
+
+	@Command(
 		name = "oitc.list",
 		permission = "oitc.admin.list",
 		desc = "Get a list of registered arenas and their status",
@@ -387,7 +434,7 @@ public class AdminCommands extends AbstractCommandHandler {
 				return StringUtil.copyPartialMatches(args[1], Arrays.asList("copy", "paste"), completions);
 			}
 
-			if (Arrays.asList("delete", "edit", "join").contains(arg)) {
+			if (Arrays.asList("delete", "edit", "join", "rename").contains(arg)) {
 				final List<String> arenas = arenaRegistry.getArenas().stream().map(Arena::getId).sorted().collect(Collectors.toList());
 
 				return StringUtil.copyPartialMatches(args[1], arenas, completions);
@@ -427,6 +474,22 @@ public class AdminCommands extends AbstractCommandHandler {
 		}
 
 		return String.join(".", matchingParts);
+	}
+
+	private boolean validArenaId(String id) {
+		if (id == null || id.isEmpty() || id.length() > 32 || id.equalsIgnoreCase("default")) {
+			return false;
+		}
+
+		for (int i = 0; i < id.length(); i++) {
+			char c = id.charAt(i);
+
+			if ((c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-') {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	private String formatCommandUsage(String usage) {

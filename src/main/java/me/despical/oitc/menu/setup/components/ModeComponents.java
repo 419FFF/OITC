@@ -71,9 +71,9 @@ public class ModeComponents extends AbstractComponent {
 
 		return GuiItem.of(item.build(), event -> {
 			arena.applyMode(mode);
-			config.set(path + "mode", mode.getId());
-			config.set(path + "minimumPlayers", arena.getMinimumPlayers());
-			config.set(path + "maximumPlayers", arena.getMaximumPlayers());
+			config.set(path() + "mode", mode.getId());
+			config.set(path() + "minimumPlayers", arena.getMinimumPlayers());
+			config.set(path() + "maximumPlayers", arena.getMaximumPlayers());
 			ConfigUtils.saveConfig(plugin, config, "arenas");
 			arena.updateSigns();
 			user.sendRawMessage("&e✔ Completed | &aMode of arena &e{0} &aset to &e{1} &a(max {2}).", arena.getId(), mode.getDisplayName(), mode.getMaximumPlayers());

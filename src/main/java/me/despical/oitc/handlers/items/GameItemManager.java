@@ -84,6 +84,46 @@ public class GameItemManager {
 		this.registerItems();
 	}
 
+	/**
+	 * Moves a per-arena kit when the arena id changes. Kits are stored under the arena name.
+	 */
+	public void renameKit(String from, String to) {
+		if (from == null || to == null || from.equals(to)) {
+			return;
+		}
+
+		List<GameItem> moved = kits.remove(from);
+
+		if (moved != null) {
+			kits.put(to, moved);
+		}
+
+		FileConfiguration config = ConfigUtils.getConfig(plugin, "items");
+		ConfigurationSection kitsSection = config.getConfigurationSection("kits");
+
+		if (kitsSection == null || !kitsSection.isConfigurationSection(from)) {
+			return;
+		}
+
+		if (kitsSection.isConfigurationSection(to)) {
+			kitsSection.set(to, null);
+		}
+
+		copySection(kitsSection.getConfigurationSection(from), kitsSection.createSection(to));
+		kitsSection.set(from, null);
+		ConfigUtils.saveConfig(plugin, config, "items");
+	}
+
+	private static void copySection(ConfigurationSection from, ConfigurationSection to) {
+		for (String key : from.getKeys(false)) {
+			if (from.isConfigurationSection(key)) {
+				copySection(from.getConfigurationSection(key), to.createSection(key));
+			} else {
+				to.set(key, from.get(key));
+			}
+		}
+	}
+
 	private void registerItems() {
 		final FileConfiguration config = ConfigUtils.getConfig(plugin, "items");
 

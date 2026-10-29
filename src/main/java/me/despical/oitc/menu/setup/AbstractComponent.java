@@ -44,7 +44,6 @@ public abstract class AbstractComponent {
 
 	protected final AbstractMenu gui;
 	protected final User user;
-	protected final String path;
 	protected final Arena arena;
 	protected final Main plugin;
 
@@ -52,8 +51,11 @@ public abstract class AbstractComponent {
 		this.gui = gui;
 		this.user = gui.getUser();
 		this.arena = gui.getArena();
-		this.path = String.format("instances.%s.", gui.getArena().getId());
 		this.plugin = gui.getPlugin();
+	}
+
+	protected String path() {
+		return "instances." + arena.getId() + ".";
 	}
 
 	public abstract void registerComponents(PaginatedPane paginatedPane);

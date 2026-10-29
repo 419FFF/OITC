@@ -68,6 +68,38 @@ public class ArenaRegistry {
 		this.arenas.remove(arena);
 	}
 
+	/**
+	 * Moves the arena's config section to a new id. The map name is left as it is.
+	 *
+	 * @return false when the saved section is missing
+	 */
+	public boolean renameArena(Arena arena, String newId) {
+		String oldId = arena.getId();
+		FileConfiguration config = ConfigUtils.getConfig(plugin, "arenas");
+		ConfigurationSection instances = config.getConfigurationSection("instances");
+
+		if (instances == null || !instances.isConfigurationSection(oldId) || instances.isConfigurationSection(newId)) {
+			return false;
+		}
+
+		copySection(instances.getConfigurationSection(oldId), instances.createSection(newId));
+		instances.set(oldId, null);
+		ConfigUtils.saveConfig(plugin, config, "arenas");
+		arena.setId(newId);
+		plugin.getGameItemManager().renameKit(oldId, newId);
+		return true;
+	}
+
+	private static void copySection(ConfigurationSection from, ConfigurationSection to) {
+		for (String key : from.getKeys(false)) {
+			if (from.isConfigurationSection(key)) {
+				copySection(from.getConfigurationSection(key), to.createSection(key));
+			} else {
+				to.set(key, from.get(key));
+			}
+		}
+	}
+
 	@NotNull
 	public Set<Arena> getArenas() {
 		return new HashSet<>(arenas);

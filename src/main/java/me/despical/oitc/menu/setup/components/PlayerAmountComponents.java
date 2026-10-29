@@ -94,7 +94,7 @@ public class PlayerAmountComponents extends AbstractComponent {
 
 				arena.setMaximumPlayers(amount);
 
-				config.set(path + "maximumPlayers", arena.getMaximumPlayers());
+				config.set(path() + "maximumPlayers", arena.getMaximumPlayers());
 
 				item.setAmount(arena.getMaximumPlayers());
 				amount = arena.getMaximumPlayers();
@@ -103,7 +103,7 @@ public class PlayerAmountComponents extends AbstractComponent {
 			arena.setMinimumPlayers(amount);
 			arena.updateSigns();
 
-			config.set(path + "minimumPlayers", amount);
+			config.set(path() + "minimumPlayers", amount);
 			ConfigUtils.saveConfig(plugin, config, "arenas");
 
 			new ArenaEditorMenu(plugin, user, arena).showGuiFromPage(new Page(arena, " Set MIN and MAX player amount", 3, 2));
@@ -131,7 +131,7 @@ public class PlayerAmountComponents extends AbstractComponent {
 
 				arena.setMinimumPlayers(amount);
 
-				config.set(path + "minimumPlayers", amount);
+				config.set(path() + "minimumPlayers", amount);
 
 				item.setAmount(amount);
 			}
@@ -141,7 +141,7 @@ public class PlayerAmountComponents extends AbstractComponent {
 			item.setAmount(amount);
 			arena.updateSigns();
 
-			config.set(path + "maximumPlayers", amount);
+			config.set(path() + "maximumPlayers", amount);
 			ConfigUtils.saveConfig(plugin, config, "arenas");
 
 			new ArenaEditorMenu(plugin, user, arena).showGuiFromPage(new Page(arena, " Set MIN and MAX player amount", 3, 2));

@@ -82,7 +82,7 @@ public class MainMenuComponents extends AbstractComponent {
 
 					arena.setMapName(name);
 
-					config.set(path + "mapName", name);
+					config.set(path() + "mapName", name);
 					ConfigUtils.saveConfig(plugin, config, "arenas");
 
 					plugin.getServer().getScheduler().runTask(plugin, () -> user.sendRawMessage("&e✔ Completed | &aMap name of arena &e{0} &aset to &e{1}&a.", arena.getId(), name));
@@ -183,15 +183,15 @@ public class MainMenuComponents extends AbstractComponent {
 				arena.setPlayerSpawnPoints(emptyList);
 				arena.setReady(false);
 
-				config.set(path + "playersSpawnPoints", emptyList);
+				config.set(path() + "playersSpawnPoints", emptyList);
 				ConfigUtils.saveConfig(plugin, config, "arenas");
 				return;
 			}
 
-			List<String> startingSpawns = config.getStringList(path + "playersSpawnPoints");
+			List<String> startingSpawns = config.getStringList(path() + "playersSpawnPoints");
 			startingSpawns.add(LocationSerializer.toString(user.getLocation()));
 
-			config.set(path + "playersSpawnPoints", startingSpawns);
+			config.set(path() + "playersSpawnPoints", startingSpawns);
 
 			int startingSpawnsSize = startingSpawns.size();
 			int maxPlayers = arena.getMaximumPlayers();
@@ -241,27 +241,27 @@ public class MainMenuComponents extends AbstractComponent {
 			}
 
 			if (arena.getMode() == ArenaMode.DUOS) {
-				if (plugin.getArenaRegistry().getSolosArena(arena) == null && config.getStringList(path + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
+				if (plugin.getArenaRegistry().getSolosArena(arena) == null && config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
 					user.sendRawMessage("&c&l✘ &cDuos uses the Solos spawns. Finish a Solos arena with the same map name first.");
 					return;
 				}
-			} else if (!config.isSet(path + "playersSpawnPoints") || config.getStringList(path + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
+			} else if (!config.isSet(path() + "playersSpawnPoints") || config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
 				user.sendRawMessage("&c&l✘ &cArena validation failed! Please configure following spawns properly: playersSpawnPoints (must be minimum {0} spawns)", arena.getMaximumPlayers());
 				return;
 			}
 
 			user.sendRawMessage("&a&l✔ &aValidation succeeded! new arena instance: &e{0}", arena.getId());
 
-			config.set(path + "ready", true);
+			config.set(path() + "ready", true);
 			ConfigUtils.saveConfig(plugin, config, "arenas");
 
 			arena.setArenaState(ArenaState.WAITING_FOR_PLAYERS);
 			arena.setReady(true);
-			arena.setPlayerSpawnPoints(config.getStringList(path + "playersSpawnPoints").stream().map(LocationSerializer::fromString).collect(Collectors.toList()));
-			arena.setMode(me.despical.oitc.arena.ArenaMode.fromString(config.getString(path + "mode", arena.getMode().getId())));
-			arena.setMinimumPlayers(config.getInt(path + "minimumPlayers"));
-			arena.setMaximumPlayers(config.getInt(path + "maximumPlayers"));
-			arena.setMapName(config.getString(path + "mapName"));
+			arena.setPlayerSpawnPoints(config.getStringList(path() + "playersSpawnPoints").stream().map(LocationSerializer::fromString).collect(Collectors.toList()));
+			arena.setMode(me.despical.oitc.arena.ArenaMode.fromString(config.getString(path() + "mode", arena.getMode().getId())));
+			arena.setMinimumPlayers(config.getInt(path() + "minimumPlayers"));
+			arena.setMaximumPlayers(config.getInt(path() + "maximumPlayers"));
+			arena.setMapName(config.getString(path() + "mapName"));
 			arena.start();
 
 			plugin.getSignManager().getArenaSigns().stream().filter(arenaSign -> arenaSign.getArena().equals(arena)).map(ArenaSign::getSign)

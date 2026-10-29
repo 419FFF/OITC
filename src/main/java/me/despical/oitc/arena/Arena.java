@@ -51,7 +51,7 @@ public class Arena extends BukkitRunnable {
 	private final static Main plugin = JavaPlugin.getPlugin(Main.class);
 	private final static ChatManager chatManager = plugin.getChatManager();
 
-	private final String id;
+	private String id;
 	private final GameBarManager gameBarManager;
 	private final ScoreboardManager scoreboardManager;
 
@@ -81,6 +81,10 @@ public class Arena extends BukkitRunnable {
 
 	public String getId() {
 		return id;
+	}
+
+	public void setId(String id) {
+		this.id = id;
 	}
 
 	public boolean isReady() {

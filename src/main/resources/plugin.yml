@@ -19,6 +19,7 @@ permissions:
       oitc.admin.edit: true
       oitc.admin.reload: true
       oitc.admin.delete: true
+      oitc.admin.rename: true
       oitc.admin.list: true
       oitc.admin.stop: true
       oitc.admin.forcestart: true
