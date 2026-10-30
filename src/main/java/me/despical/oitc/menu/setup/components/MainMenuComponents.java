@@ -11,6 +11,7 @@ import me.despical.inventoryframework.pane.PaginatedPane;
 import me.despical.inventoryframework.pane.StaticPane;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.arena.Arena;
+import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
 import me.despical.oitc.handlers.sign.ArenaSign;
 import me.despical.oitc.handlers.sign.SignManager;
@@ -136,8 +137,14 @@ public class MainMenuComponents extends AbstractComponent {
 
 		ItemBuilder playerSpawnPointItem = new ItemBuilder(XMaterial.ARMOR_STAND)
 			.name("&e&l       Add Player Spawn Point")
-			.lore("&7      Click to add player spawn point.")
-			.lore("", isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config));
+			.lore("&7      Click to add player spawn point.");
+
+		if (arena.getMode() == ArenaMode.DUOS) {
+			int spawns = config.getStringList("instances." + arena.getId() + ".playersSpawnPoints").size();
+			playerSpawnPointItem.lore("", "&a✔ &7Spawns: &8" + spawns).enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
+		} else {
+			playerSpawnPointItem.lore("", isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config));
+		}
 
 		if (arena.getPlayerSpawnPoints() != null && !arena.getPlayerSpawnPoints().isEmpty()) {
 			playerSpawnPointItem.lore("", "&8• &7Shift + Right Click to remove all spawns.");
@@ -166,11 +173,16 @@ public class MainMenuComponents extends AbstractComponent {
 
 			int startingSpawnsSize = startingSpawns.size();
 			int maxPlayers = arena.getMaximumPlayers();
-			String progress = startingSpawnsSize >= maxPlayers ? "&e✔ Completed" : "&c✘ Not completed";
-			user.sendRawMessage("{0} | &aPlayer spawn added! &8(&7{1}/{2}&8)", progress, startingSpawnsSize, maxPlayers);
 
-			if (startingSpawnsSize == maxPlayers) {
-				user.sendRawMessage("&eInfo | &aYou can add more than &e{0} &aplayer spawns! &e{0} &ais just a minimum value!", maxPlayers);
+			if (arena.getMode() == ArenaMode.DUOS) {
+				user.sendRawMessage("&e✔ &aPlayer spawn added! &8(&7{0}&8)", startingSpawnsSize);
+			} else {
+				String progress = startingSpawnsSize >= maxPlayers ? "&e✔ Completed" : "&c✘ Not completed";
+				user.sendRawMessage("{0} | &aPlayer spawn added! &8(&7{1}/{2}&8)", progress, startingSpawnsSize, maxPlayers);
+
+				if (startingSpawnsSize == maxPlayers) {
+					user.sendRawMessage("&eInfo | &aYou can add more than &e{0} &aplayer spawns! &e{0} &ais just a minimum value!", maxPlayers);
+				}
 			}
 
 			List<Location> spawns = new ArrayList<>(arena.getPlayerSpawnPoints());
@@ -211,7 +223,7 @@ public class MainMenuComponents extends AbstractComponent {
 				return;
 			}
 
-			if (!config.isSet(path() + "playersSpawnPoints") || config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
+			if (arena.getMode() != ArenaMode.DUOS && (!config.isSet(path() + "playersSpawnPoints") || config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers())) {
 				user.sendRawMessage("&c&l✘ &cArena validation failed! Please configure following spawns properly: playersSpawnPoints (must be minimum {0} spawns)", arena.getMaximumPlayers());
 				return;
 			}
