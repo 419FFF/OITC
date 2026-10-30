@@ -20,11 +20,13 @@ package me.despical.oitc.arena.spawn;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Locale;
 
 /**
  * WorldEdit 6 clipboard origin, used so spawn offsets line up with //copy and //paste.
@@ -70,6 +72,75 @@ public final class WorldEditAnchor {
 
 	public String getWorldName() {
 		return worldName;
+	}
+
+	/**
+	 * World position //copy stored. FastAsyncWorldEdit has returned this relative to the
+	 * region minimum, or as the schematic offset, instead of the world coordinate.
+	 */
+	public double[] worldOrigin() {
+		double[] min = point("getMinimumPoint");
+		double[] max = point("getMaximumPoint");
+
+		if (min == null || max == null) {
+			return new double[] {x, y, z};
+		}
+
+		if (plausible(x, y, z, min, max)) {
+			return new double[] {x, y, z};
+		}
+
+		if (plausible(min[0] + x, min[1] + y, min[2] + z, min, max)) {
+			return new double[] {min[0] + x, min[1] + y, min[2] + z};
+		}
+
+		if (plausible(min[0] - x, min[1] - y, min[2] - z, min, max)) {
+			return new double[] {min[0] - x, min[1] - y, min[2] - z};
+		}
+
+		return new double[] {x, y, z};
+	}
+
+	/**
+	 * Where //paste would put the copy origin: selection pos1 when that placement is on,
+	 * otherwise the block the player is standing in.
+	 */
+	public static Placement placement(Player player) {
+		Plugin plugin = worldEdit();
+
+		if (plugin == null || player == null) {
+			return null;
+		}
+
+		try {
+			Object session = plugin.getClass().getMethod("getSession", Player.class).invoke(plugin, player);
+
+			if (session == null) {
+				return null;
+			}
+
+			Method method = placementMethod(session.getClass());
+
+			if (method == null) {
+				return null;
+			}
+
+			Object actor = actor(plugin, player, method.getParameterTypes()[0]);
+
+			if (actor == null) {
+				return null;
+			}
+
+			Object vector = method.invoke(session, actor);
+
+			if (vector == null) {
+				return null;
+			}
+
+			return new Placement(coord(vector, "X"), coord(vector, "Y"), coord(vector, "Z"), positionOne(session));
+		} catch (ReflectiveOperationException ignored) {
+			return null;
+		}
 	}
 
 	/**
@@ -228,6 +299,99 @@ public final class WorldEditAnchor {
 		return null;
 	}
 
+	private double[] point(String name) {
+		try {
+			Object vector = invoke(region, name);
+
+			if (vector == null) {
+				return null;
+			}
+
+			return new double[] {coord(vector, "X"), coord(vector, "Y"), coord(vector, "Z")};
+		} catch (ReflectiveOperationException ignored) {
+			return null;
+		}
+	}
+
+	/**
+	 * True when the point could be the //copy position for this region.
+	 * A relative clipboard origin sits on the order of the region size, far from a build
+	 * that lives thousands of blocks from the world origin.
+	 */
+	private static boolean plausible(double px, double py, double pz, double[] min, double[] max) {
+		double reach = 256D;
+
+		reach = Math.max(reach, Math.abs(max[0] - min[0]) * 4D);
+		reach = Math.max(reach, Math.abs(max[1] - min[1]) * 4D);
+		reach = Math.max(reach, Math.abs(max[2] - min[2]) * 4D);
+
+		return px >= min[0] - reach && px <= max[0] + reach
+			&& py >= min[1] - reach && py <= max[1] + reach
+			&& pz >= min[2] - reach && pz <= max[2] + reach;
+	}
+
+	private static Method placementMethod(Class<?> type) {
+		for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+			for (Method method : current.getDeclaredMethods()) {
+				if (method.getName().equals("getPlacementPosition") && method.getParameterTypes().length == 1) {
+					method.setAccessible(true);
+					return method;
+				}
+			}
+		}
+
+		return null;
+	}
+
+	private static Object actor(Plugin plugin, Player player, Class<?> type) throws ReflectiveOperationException {
+		if (type.isInstance(player)) {
+			return player;
+		}
+
+		for (Method method : plugin.getClass().getMethods()) {
+			if (method.getParameterTypes().length != 1) {
+				continue;
+			}
+
+			String name = method.getName();
+
+			if (!name.equals("wrapPlayer") && !name.equals("wrapCommandSender")) {
+				continue;
+			}
+
+			Class<?> parameter = method.getParameterTypes()[0];
+
+			if (!parameter.isAssignableFrom(Player.class) && !parameter.isAssignableFrom(CommandSender.class)) {
+				continue;
+			}
+
+			Object wrapped = method.invoke(plugin, player);
+
+			if (type.isInstance(wrapped)) {
+				return wrapped;
+			}
+		}
+
+		return null;
+	}
+
+	private static boolean positionOne(Object session) throws ReflectiveOperationException {
+		Object flag = invoke(session, "isPlaceAtPos1");
+
+		if (flag instanceof Boolean) {
+			return (Boolean) flag;
+		}
+
+		Object placement = invoke(session, "getPlacement");
+
+		if (placement == null) {
+			return false;
+		}
+
+		Object type = invoke(placement, "placementType");
+		return type != null && type.toString().toUpperCase(Locale.ENGLISH).contains("POS1");
+	}
+
 	private static Plugin worldEdit() {
 		Plugin plugin = Bukkit.getPluginManager().getPlugin("WorldEdit");
 
@@ -280,6 +444,40 @@ public final class WorldEditAnchor {
 			return ((Number) vector.getClass().getMethod("getBlock" + axis).invoke(vector)).intValue();
 		} catch (NoSuchMethodException exception) {
 			return (int) Math.floor(coord(vector, axis));
+		}
+	}
+
+	/**
+	 * The block //paste uses as its target.
+	 */
+	public static final class Placement {
+
+		private final double x;
+		private final double y;
+		private final double z;
+		private final boolean positionOne;
+
+		private Placement(double x, double y, double z, boolean positionOne) {
+			this.x = x;
+			this.y = y;
+			this.z = z;
+			this.positionOne = positionOne;
+		}
+
+		public double getX() {
+			return x;
+		}
+
+		public double getY() {
+			return y;
+		}
+
+		public double getZ() {
+			return z;
+		}
+
+		public boolean isPositionOne() {
+			return positionOne;
 		}
 	}
 }

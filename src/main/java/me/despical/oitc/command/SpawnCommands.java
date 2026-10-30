@@ -115,16 +115,24 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 		}
 
 		WorldEditAnchor anchor = WorldEditAnchor.capture(player);
+		WorldEditAnchor.Placement placement = WorldEditAnchor.placement(player);
 		double originX;
 		double originY;
 		double originZ;
 		String originWorld;
+		boolean fromClipboard = anchor != null && anchor.isClipboard();
 
-		if (anchor != null && anchor.isClipboard()) {
-			originX = anchor.getX();
-			originY = anchor.getY();
-			originZ = anchor.getZ();
-			originWorld = anchor.getWorldName();
+		if (fromClipboard) {
+			double[] origin = anchor.worldOrigin();
+			originX = origin[0];
+			originY = origin[1];
+			originZ = origin[2];
+			originWorld = anchor.getWorldName() != null ? anchor.getWorldName() : player.getWorld().getName();
+		} else if (placement != null) {
+			originX = placement.getX();
+			originY = placement.getY();
+			originZ = placement.getZ();
+			originWorld = player.getWorld().getName();
 		} else {
 			Location feet = player.getLocation();
 			originX = feet.getBlockX();
@@ -183,17 +191,21 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 			return;
 		}
 
-		clipboards.put(player.getUniqueId(), new CopiedSpawns(arena.getId(), copiedWorld, originX, originY, originZ, anchor != null && anchor.isClipboard(), offsets));
+		clipboards.put(player.getUniqueId(), new CopiedSpawns(arena.getId(), copiedWorld, originX, originY, originZ, fromClipboard, offsets));
 
 		String label = arena.getId() + " &7(" + arena.getMode().getDisplayName() + ")";
 		player.sendMessage(chatManager.prefixedRawMessage("&aCopied &e" + offsets.size() + " &aspawns from &e" + label + "&a."));
 
-		if (anchor != null && anchor.isClipboard()) {
-			player.sendMessage(chatManager.prefixedRawMessage("&7Offsets match your &e//copy&7. Stand where you &e//paste&7, then &e/oitc spawns paste <arena>&7."));
-		} else if (anchor != null) {
-			player.sendMessage(chatManager.prefixedRawMessage("&7Using your WorldEdit selection, relative to the block you are standing in."));
+		String anchorPoint = formatPoint(originX, originY, originZ);
+
+		if (fromClipboard && placement != null && placement.isPositionOne()) {
+			player.sendMessage(chatManager.prefixedRawMessage("&7Relative to your &e//copy &7position &e" + anchorPoint + "&7. WorldEdit pastes at pos1, so set pos1 on the destination, then &e/oitc spawns paste <arena>&7."));
+		} else if (fromClipboard) {
+			player.sendMessage(chatManager.prefixedRawMessage("&7Relative to your &e//copy &7position &e" + anchorPoint + "&7. Stand where you would &e//paste&7, then &e/oitc spawns paste <arena>&7."));
+		} else if (placement != null && placement.isPositionOne()) {
+			player.sendMessage(chatManager.prefixedRawMessage("&7Relative to WorldEdit pos1 &e" + anchorPoint + "&7. Set pos1 on the destination, then &e/oitc spawns paste <arena>&7."));
 		} else {
-			player.sendMessage(chatManager.prefixedRawMessage("&7Relative to the block you are standing in. Stand on the matching block, then &e/oitc spawns paste <arena>&7."));
+			player.sendMessage(chatManager.prefixedRawMessage("&7Relative to &e" + anchorPoint + "&7. Stand on the matching block, then &e/oitc spawns paste <arena>&7."));
 		}
 
 		if (outside > 0) {
@@ -243,6 +255,7 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 		double originX;
 		double originY;
 		double originZ;
+		boolean positionOne = false;
 
 		if (original) {
 			world = Bukkit.getWorld(copied.sourceWorld);
@@ -256,17 +269,30 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 			}
 		} else {
 			Location feet = player.getLocation();
+			WorldEditAnchor.Placement placement = WorldEditAnchor.placement(player);
 			world = feet.getWorld();
-			originX = feet.getBlockX();
-			originY = feet.getBlockY();
-			originZ = feet.getBlockZ();
+
+			if (placement != null) {
+				originX = placement.getX();
+				originY = placement.getY();
+				originZ = placement.getZ();
+				positionOne = placement.isPositionOne();
+			} else {
+				originX = feet.getBlockX();
+				originY = feet.getBlockY();
+				originZ = feet.getBlockZ();
+			}
 		}
 
 		WorldEditAnchor anchor = copied.fromClipboard ? WorldEditAnchor.capture(player) : null;
-		boolean rotate = anchor != null && anchor.isClipboard()
-			&& Math.abs(anchor.getX() - copied.originX) < 0.001D
-			&& Math.abs(anchor.getY() - copied.originY) < 0.001D
-			&& Math.abs(anchor.getZ() - copied.originZ) < 0.001D;
+		boolean rotate = false;
+
+		if (anchor != null && anchor.isClipboard()) {
+			double[] live = anchor.worldOrigin();
+			rotate = Math.abs(live[0] - copied.originX) < 0.001D
+				&& Math.abs(live[1] - copied.originY) < 0.001D
+				&& Math.abs(live[2] - copied.originZ) < 0.001D;
+		}
 
 		List<Location> locations = new ArrayList<Location>();
 
@@ -339,15 +365,48 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 		String label = arena.getId() + " &7(" + arena.getMode().getDisplayName() + ")";
 		player.sendMessage(chatManager.prefixedRawMessage("&aPasted &e" + added + " &aspawns from &e" + copied.sourceId + " &ainto &e" + label + "&a. It now has &e" + locations.size() + "&a."));
 
+		double shiftX = originX - copied.originX;
+		double shiftY = originY - copied.originY;
+		double shiftZ = originZ - copied.originZ;
+
 		if (original) {
 			player.sendMessage(chatManager.prefixedRawMessage("&7Placed at the original coordinates, like &e//paste -o&7."));
+		} else if (Math.abs(shiftX) < 0.001D && Math.abs(shiftY) < 0.001D && Math.abs(shiftZ) < 0.001D) {
+			player.sendMessage(chatManager.prefixedRawMessage("&eThe paste position &6" + formatPoint(originX, originY, originZ) + " &eis the same as the copy, so the coordinates did not change."));
+
+			if (positionOne) {
+				player.sendMessage(chatManager.prefixedRawMessage("&7WorldEdit pastes at pos1. Set pos1 on the destination, then run paste again."));
+			} else {
+				player.sendMessage(chatManager.prefixedRawMessage("&7Stand where you would &e//paste&7, or set pos1 there and turn on &e//toggleplace&7, then run paste again."));
+			}
 		} else {
-			player.sendMessage(chatManager.prefixedRawMessage("&7Placed relative to the block you are standing in, like &e//paste&7."));
+			String where = positionOne ? "WorldEdit pos1" : "the //paste position";
+			player.sendMessage(chatManager.prefixedRawMessage("&7Placed at " + where + " &e" + formatPoint(originX, originY, originZ) + "&7, shifted by &e" + formatPoint(shiftX, shiftY, shiftZ) + "&7."));
+		}
+
+		if (arena.getMode() == ArenaMode.DUOS) {
+			Arena solos = arenaRegistry.getSolosArena(arena);
+
+			if (solos != null) {
+				player.sendMessage(chatManager.prefixedRawMessage("&eRounds here use &e" + solos.getId() + "&e's spawns. Paste into that arena to move where players spawn."));
+			}
 		}
 
 		if (wasReady && !enough) {
 			player.sendMessage(chatManager.prefixedRawMessage("&e" + arena.getId() + " &eneeds &e" + arena.getMaximumPlayers() + " &espawns, so it is no longer ready."));
 		}
+	}
+
+	private static String formatPoint(double x, double y, double z) {
+		return formatCoord(x) + ", " + formatCoord(y) + ", " + formatCoord(z);
+	}
+
+	private static String formatCoord(double value) {
+		if (Math.abs(value - Math.rint(value)) < 0.001D) {
+			return Long.toString(Math.round(value));
+		}
+
+		return String.format(java.util.Locale.US, "%.3f", value);
 	}
 
 	private static boolean near(List<Location> locations, Location location) {
