@@ -11,7 +11,6 @@ import me.despical.inventoryframework.pane.PaginatedPane;
 import me.despical.inventoryframework.pane.StaticPane;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.arena.Arena;
-import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
 import me.despical.oitc.handlers.sign.ArenaSign;
 import me.despical.oitc.handlers.sign.SignManager;
@@ -135,58 +134,17 @@ public class MainMenuComponents extends AbstractComponent {
 			user.sendMessage("Signs.Sign-Created");
 		}), 4, 2);
 
-		ItemBuilder playerSpawnPointItem = new ItemBuilder(XMaterial.ARMOR_STAND);
-		final Arena solosForDuos = arena.getMode() == ArenaMode.DUOS ? plugin.getArenaRegistry().getSolosArena(arena) : null;
+		ItemBuilder playerSpawnPointItem = new ItemBuilder(XMaterial.ARMOR_STAND)
+			.name("&e&l       Add Player Spawn Point")
+			.lore("&7      Click to add player spawn point.")
+			.lore("", isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config));
 
-		int ownSpawns = arena.getPlayerSpawnPoints() == null ? 0 : arena.getPlayerSpawnPoints().size();
-		int spawnsNeeded = Math.max(2, arena.getMinimumPlayers());
-
-		if (arena.getMode() == ArenaMode.DUOS) {
-			playerSpawnPointItem.name("&e&l       Player Spawn Points");
-
-			if (ownSpawns >= spawnsNeeded) {
-				playerSpawnPointItem.lore("&a✔ &7" + ownSpawns + " spawns on this arena")
-					.enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
-			} else if (solosForDuos != null) {
-				playerSpawnPointItem.lore("&7Uses the Solos spawns for this map.")
-					.lore("&a✔ &7" + solosForDuos.getId() + "&8: &7" + solosForDuos.getPlayerSpawnPoints().size() + " spawns")
-					.enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
-			} else {
-				playerSpawnPointItem.lore("&7Paste spawns, or match a Solos map name.")
-					.lore("&c✘ &7" + ownSpawns + " spawns, needs " + spawnsNeeded + ".");
-			}
-		} else {
-			playerSpawnPointItem.name("&e&l       Add Player Spawn Point")
-				.lore("&7      Click to add player spawn point.")
-				.lore("", isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config));
-
-			if (!arena.getPlayerSpawnPoints().isEmpty()) {
-				playerSpawnPointItem.lore("", "&8• &7Shift + Right Click to remove all spawns.");
-			}
+		if (arena.getPlayerSpawnPoints() != null && !arena.getPlayerSpawnPoints().isEmpty()) {
+			playerSpawnPointItem.lore("", "&8• &7Shift + Right Click to remove all spawns.");
 		}
 
 		pane.addItem(GuiItem.of(playerSpawnPointItem.build(), event -> {
 			user.closeOpenedInventory();
-
-			if (arena.getMode() == ArenaMode.DUOS) {
-				int count = arena.getPlayerSpawnPoints() == null ? 0 : arena.getPlayerSpawnPoints().size();
-				int needed = Math.max(2, arena.getMinimumPlayers());
-
-				if (count >= needed) {
-					user.sendRawMessage("&aThis arena has &e{0} &aspawns.", count);
-					return;
-				}
-
-				Arena solos = plugin.getArenaRegistry().getSolosArena(arena);
-
-				if (solos == null) {
-					user.sendRawMessage("&cPaste spawns with &e/oitc spawns paste {0}&c, or finish a Solos arena whose map name is &e{1}&c. This arena has &e{2}&c.", arena.getId(), arena.getMapName(), count);
-				} else {
-					user.sendRawMessage("&aNo spawns on this arena. It will use the &e{0} &aspawns from Solos arena &e{1}&a.", solos.getPlayerSpawnPoints().size(), solos.getId());
-				}
-
-				return;
-			}
 
 			List<Location> emptyList = new ArrayList<>();
 
@@ -253,15 +211,7 @@ public class MainMenuComponents extends AbstractComponent {
 				return;
 			}
 
-			if (arena.getMode() == ArenaMode.DUOS) {
-				int spawns = config.getStringList(path() + "playersSpawnPoints").size();
-				int needed = Math.max(2, arena.getMinimumPlayers());
-
-				if (plugin.getArenaRegistry().getSolosArena(arena) == null && spawns < needed) {
-					user.sendRawMessage("&c&l✘ &cPaste spawns with &e/oitc spawns paste {0}&c, or finish a Solos arena with map name &e{1}&c. This arena has &e{2}&c.", arena.getId(), arena.getMapName(), spawns);
-					return;
-				}
-			} else if (!config.isSet(path() + "playersSpawnPoints") || config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
+			if (!config.isSet(path() + "playersSpawnPoints") || config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
 				user.sendRawMessage("&c&l✘ &cArena validation failed! Please configure following spawns properly: playersSpawnPoints (must be minimum {0} spawns)", arena.getMaximumPlayers());
 				return;
 			}

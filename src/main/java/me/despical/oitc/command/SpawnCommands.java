@@ -23,7 +23,6 @@ import me.despical.commandframework.annotations.Command;
 import me.despical.commons.configuration.ConfigUtils;
 import me.despical.commons.serializer.LocationSerializer;
 import me.despical.oitc.arena.Arena;
-import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
 import me.despical.oitc.arena.spawn.WorldEditAnchor;
 import org.bukkit.Bukkit;
@@ -351,9 +350,8 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 		config.set(path + "playersSpawnPoints", serialized);
 
 		boolean wasReady = arena.isReady();
-		int needed = arena.getMode() == ArenaMode.DUOS ? Math.max(2, arena.getMinimumPlayers()) : arena.getMaximumPlayers();
-		boolean linkedSolos = arena.getMode() == ArenaMode.DUOS && arenaRegistry.getSolosArena(arena) != null;
-		boolean enough = linkedSolos || locations.size() >= needed;
+		int needed = arena.getMaximumPlayers();
+		boolean enough = locations.size() >= needed;
 
 		if (wasReady && !enough) {
 			config.set(path + "ready", false);
