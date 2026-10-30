@@ -43,6 +43,7 @@ import me.despical.oitc.handlers.PermissionsManager;
 import me.despical.oitc.handlers.PlaceholderManager;
 import me.despical.oitc.handlers.items.GameItemManager;
 import me.despical.oitc.handlers.language.LanguageManager;
+import me.despical.oitc.handlers.lobby.LogoutLocation;
 import me.despical.oitc.handlers.rewards.RewardsFactory;
 import me.despical.oitc.handlers.sign.SignManager;
 import me.despical.oitc.user.User;
@@ -125,6 +126,7 @@ public class Main extends JavaPlugin {
 				user.resetAttackCooldown();
 
 				arena.teleportToEndLocation(player);
+				LogoutLocation.apply(player, arena.getEndLocation());
 				arena.getGameBar().doBarAction(user, 0);
 				arena.getScoreboardManager().removeScoreboard(player);
 				user.removeScoreboard();

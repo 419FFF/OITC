@@ -33,11 +33,13 @@ import me.despical.oitc.arena.ArenaManager;
 import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
 import me.despical.oitc.arena.duos.ArenaTeam;
+import me.despical.oitc.handlers.lobby.LogoutLocation;
 import me.despical.oitc.handlers.rewards.Reward;
 import me.despical.oitc.user.User;
 import me.despical.oitc.util.Utils;
 import org.bukkit.ChatColor;
 import org.bukkit.Effect;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.*;
 import org.bukkit.event.Event;
@@ -86,18 +88,10 @@ public class Events extends EventListener {
 		Player eventPlayer = event.getPlayer();
 		userManager.addUser(eventPlayer);
 
-		Arena arena = teleportToEnd.get(eventPlayer.getUniqueId());
+		Arena arena = teleportToEnd.remove(eventPlayer.getUniqueId());
 
-		if (arena != null) {
-			plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-				org.bukkit.Location lobby = arena.getEndLocation();
-
-				if (lobby != null) {
-					eventPlayer.teleport(lobby);
-				}
-
-				teleportToEnd.remove(eventPlayer.getUniqueId());
-			}, 1L);
+		if (arena != null && !plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
+			sendToLobbyAfterJoin(eventPlayer, arena);
 		}
 
 		if (plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
@@ -151,12 +145,57 @@ public class Events extends EventListener {
 		final Arena arena = arenaRegistry.getArena(player);
 
 		if (arena != null) {
-			ArenaManager.leaveAttempt(player, arena, true);
-
 			teleportToEnd.put(player.getUniqueId(), arena);
+			ArenaManager.leaveAttempt(player, arena, true);
 		}
 
 		userManager.removeUser(player);
+	}
+
+	@EventHandler(priority = EventPriority.MONITOR)
+	public void onQuitSaveLobby(PlayerQuitEvent event) {
+		Arena arena = teleportToEnd.get(event.getPlayer().getUniqueId());
+
+		if (arena != null) {
+			saveLobbyLogout(event.getPlayer(), arena);
+		}
+	}
+
+	private void saveLobbyLogout(Player player, Arena arena) {
+		if (plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
+			return;
+		}
+
+		Location lobby = arena.getEndLocation();
+
+		if (lobby != null) {
+			LogoutLocation.apply(player, lobby);
+		}
+	}
+
+	private void sendToLobbyAfterJoin(Player player, Arena arena) {
+		long[] delays = {1L, 15L};
+
+		for (long delay : delays) {
+			plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+				if (!player.isOnline() || arenaRegistry.getArena(player) != null) {
+					return;
+				}
+
+				Location lobby = arena.getEndLocation();
+
+				if (lobby == null || lobby.getWorld() == null) {
+					return;
+				}
+
+				if (lobby.getWorld().equals(player.getWorld()) && player.getLocation().distanceSquared(lobby) <= 9) {
+					return;
+				}
+
+				player.teleport(lobby);
+				player.setFallDistance(0F);
+			}, delay);
+		}
 	}
 
 	@EventHandler
