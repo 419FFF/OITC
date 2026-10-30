@@ -139,7 +139,7 @@ public class MainMenuComponents extends AbstractComponent {
 			.name("&e&l       Add Player Spawn Point")
 			.lore("&7      Click to add player spawn point.");
 
-		if (arena.getMode() == ArenaMode.DUOS) {
+		if (duosArena(config)) {
 			int spawns = config.getStringList("instances." + arena.getId() + ".playersSpawnPoints").size();
 			playerSpawnPointItem.lore("", "&a✔ &7Spawns: &8" + spawns).enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
 		} else {
@@ -174,7 +174,7 @@ public class MainMenuComponents extends AbstractComponent {
 			int startingSpawnsSize = startingSpawns.size();
 			int maxPlayers = arena.getMaximumPlayers();
 
-			if (arena.getMode() == ArenaMode.DUOS) {
+			if (duosArena(config)) {
 				user.sendRawMessage("&e✔ &aPlayer spawn added! &8(&7{0}&8)", startingSpawnsSize);
 			} else {
 				String progress = startingSpawnsSize >= maxPlayers ? "&e✔ Completed" : "&c✘ Not completed";
@@ -223,23 +223,29 @@ public class MainMenuComponents extends AbstractComponent {
 				return;
 			}
 
-			if (arena.getMode() != ArenaMode.DUOS && (!config.isSet(path() + "playersSpawnPoints") || config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers())) {
-				user.sendRawMessage("&c&l✘ &cArena validation failed! Please configure following spawns properly: playersSpawnPoints (must be minimum {0} spawns)", arena.getMaximumPlayers());
-				return;
+			FileConfiguration arenas = ConfigUtils.getConfig(plugin, "arenas");
+
+			if (!duosArena(arenas)) {
+				int spawns = arenas.getStringList(path() + "playersSpawnPoints").size();
+
+				if (spawns < arena.getMaximumPlayers()) {
+					user.sendRawMessage("&c&l✘ &cArena validation failed! Please configure following spawns properly: playersSpawnPoints (must be minimum {0} spawns)", arena.getMaximumPlayers());
+					return;
+				}
 			}
 
 			user.sendRawMessage("&a&l✔ &aValidation succeeded! new arena instance: &e{0}", arena.getId());
 
-			config.set(path() + "ready", true);
-			ConfigUtils.saveConfig(plugin, config, "arenas");
+			arenas.set(path() + "ready", true);
+			ConfigUtils.saveConfig(plugin, arenas, "arenas");
 
 			arena.setArenaState(ArenaState.WAITING_FOR_PLAYERS);
 			arena.setReady(true);
-			arena.setPlayerSpawnPoints(config.getStringList(path() + "playersSpawnPoints").stream().map(LocationSerializer::fromString).collect(Collectors.toList()));
-			arena.setMode(me.despical.oitc.arena.ArenaMode.fromString(config.getString(path() + "mode", arena.getMode().getId())));
-			arena.setMinimumPlayers(config.getInt(path() + "minimumPlayers"));
-			arena.setMaximumPlayers(config.getInt(path() + "maximumPlayers"));
-			arena.setMapName(config.getString(path() + "mapName"));
+			arena.setPlayerSpawnPoints(arenas.getStringList(path() + "playersSpawnPoints").stream().map(LocationSerializer::fromString).collect(Collectors.toList()));
+			arena.setMode(ArenaMode.fromString(arenas.getString(path() + "mode", arena.getMode().getId())));
+			arena.setMinimumPlayers(arenas.getInt(path() + "minimumPlayers"));
+			arena.setMaximumPlayers(arenas.getInt(path() + "maximumPlayers"));
+			arena.setMapName(arenas.getString(path() + "mapName"));
 			arena.start();
 
 			plugin.getSignManager().getArenaSigns().stream().filter(arenaSign -> arenaSign.getArena().equals(arena)).map(ArenaSign::getSign)
@@ -247,5 +253,17 @@ public class MainMenuComponents extends AbstractComponent {
 		}), 8, 4);
 
 		paginatedPane.addPane(0, pane);
+	}
+
+	/**
+	 * Duos has no spawn-count minimum. A player cap above Solos is Duos as well,
+	 * so a cap of 12 cannot ask for 12 spawns.
+	 */
+	private boolean duosArena(FileConfiguration config) {
+		if (arena.getMode() == ArenaMode.DUOS || arena.getMaximumPlayers() > ArenaMode.SOLOS.getMaximumPlayers()) {
+			return true;
+		}
+
+		return ArenaMode.fromString(config.getString(path() + "mode", "")) == ArenaMode.DUOS;
 	}
 }

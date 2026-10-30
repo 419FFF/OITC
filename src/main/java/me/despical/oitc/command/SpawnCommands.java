@@ -352,7 +352,11 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 
 		boolean wasReady = arena.isReady();
 		int needed = arena.getMaximumPlayers();
-		boolean enough = arena.getMode() == ArenaMode.DUOS || locations.size() >= needed;
+		String savedMode = config.getString(path + "mode", "");
+		boolean duos = arena.getMode() == ArenaMode.DUOS
+			|| ArenaMode.fromString(savedMode) == ArenaMode.DUOS
+			|| needed > ArenaMode.SOLOS.getMaximumPlayers();
+		boolean enough = duos || locations.size() >= needed;
 
 		if (wasReady && !enough) {
 			config.set(path + "ready", false);
