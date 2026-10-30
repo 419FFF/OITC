@@ -138,17 +138,22 @@ public class MainMenuComponents extends AbstractComponent {
 		ItemBuilder playerSpawnPointItem = new ItemBuilder(XMaterial.ARMOR_STAND);
 		final Arena solosForDuos = arena.getMode() == ArenaMode.DUOS ? plugin.getArenaRegistry().getSolosArena(arena) : null;
 
-		if (arena.getMode() == ArenaMode.DUOS) {
-			playerSpawnPointItem.name("&e&l       Player Spawn Points").lore("&7Duos uses the Solos spawns for this map.");
+		int ownSpawns = arena.getPlayerSpawnPoints() == null ? 0 : arena.getPlayerSpawnPoints().size();
+		int spawnsNeeded = Math.max(2, arena.getMinimumPlayers());
 
-			if (solosForDuos != null) {
-				playerSpawnPointItem.lore("&a✔ &7" + solosForDuos.getId() + "&8: &7" + solosForDuos.getPlayerSpawnPoints().size() + " spawns")
+		if (arena.getMode() == ArenaMode.DUOS) {
+			playerSpawnPointItem.name("&e&l       Player Spawn Points");
+
+			if (ownSpawns >= spawnsNeeded) {
+				playerSpawnPointItem.lore("&a✔ &7" + ownSpawns + " spawns on this arena")
 					.enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
-			} else if (arena.getPlayerSpawnPoints().size() >= arena.getMaximumPlayers()) {
-				playerSpawnPointItem.lore(isOptionDoneList("playersSpawnPoints", arena.getMaximumPlayers(), config))
+			} else if (solosForDuos != null) {
+				playerSpawnPointItem.lore("&7Uses the Solos spawns for this map.")
+					.lore("&a✔ &7" + solosForDuos.getId() + "&8: &7" + solosForDuos.getPlayerSpawnPoints().size() + " spawns")
 					.enchantment(Enchantment.ARROW_INFINITE).flag(ItemFlag.HIDE_ENCHANTS);
 			} else {
-				playerSpawnPointItem.lore("&c✘ &7No finished Solos arena with this map name.");
+				playerSpawnPointItem.lore("&7Paste spawns, or match a Solos map name.")
+					.lore("&c✘ &7" + ownSpawns + " spawns, needs " + spawnsNeeded + ".");
 			}
 		} else {
 			playerSpawnPointItem.name("&e&l       Add Player Spawn Point")
@@ -164,12 +169,20 @@ public class MainMenuComponents extends AbstractComponent {
 			user.closeOpenedInventory();
 
 			if (arena.getMode() == ArenaMode.DUOS) {
+				int count = arena.getPlayerSpawnPoints() == null ? 0 : arena.getPlayerSpawnPoints().size();
+				int needed = Math.max(2, arena.getMinimumPlayers());
+
+				if (count >= needed) {
+					user.sendRawMessage("&aThis arena has &e{0} &aspawns.", count);
+					return;
+				}
+
 				Arena solos = plugin.getArenaRegistry().getSolosArena(arena);
 
 				if (solos == null) {
-					user.sendRawMessage("&cDuos uses the Solos spawns. Finish a Solos arena whose map name is &e{0}&c.", arena.getMapName());
+					user.sendRawMessage("&cPaste spawns with &e/oitc spawns paste {0}&c, or finish a Solos arena whose map name is &e{1}&c. This arena has &e{2}&c.", arena.getId(), arena.getMapName(), count);
 				} else {
-					user.sendRawMessage("&aDuos uses the &e{0} &aspawns from Solos arena &e{1}&a.", solos.getPlayerSpawnPoints().size(), solos.getId());
+					user.sendRawMessage("&aNo spawns on this arena. It will use the &e{0} &aspawns from Solos arena &e{1}&a.", solos.getPlayerSpawnPoints().size(), solos.getId());
 				}
 
 				return;
@@ -241,8 +254,11 @@ public class MainMenuComponents extends AbstractComponent {
 			}
 
 			if (arena.getMode() == ArenaMode.DUOS) {
-				if (plugin.getArenaRegistry().getSolosArena(arena) == null && config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {
-					user.sendRawMessage("&c&l✘ &cDuos uses the Solos spawns. Finish a Solos arena with the same map name first.");
+				int spawns = config.getStringList(path() + "playersSpawnPoints").size();
+				int needed = Math.max(2, arena.getMinimumPlayers());
+
+				if (plugin.getArenaRegistry().getSolosArena(arena) == null && spawns < needed) {
+					user.sendRawMessage("&c&l✘ &cPaste spawns with &e/oitc spawns paste {0}&c, or finish a Solos arena with map name &e{1}&c. This arena has &e{2}&c.", arena.getId(), arena.getMapName(), spawns);
 					return;
 				}
 			} else if (!config.isSet(path() + "playersSpawnPoints") || config.getStringList(path() + "playersSpawnPoints").size() < arena.getMaximumPlayers()) {

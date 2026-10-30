@@ -271,9 +271,14 @@ public class Arena extends BukkitRunnable {
 	}
 
 	/**
-	 * Spawns used in a round. Duos shares the Solos arena that has the same map name.
+	 * Spawns used in a round. A Duos arena with its own list uses that list.
+	 * With none, it uses the Solos arena that has the same map name.
 	 */
 	public List<Location> getEffectiveSpawnPoints() {
+		if (playerSpawnPoints != null && !playerSpawnPoints.isEmpty()) {
+			return playerSpawnPoints;
+		}
+
 		if (mode == ArenaMode.DUOS && plugin.getArenaRegistry() != null) {
 			Arena solos = plugin.getArenaRegistry().getSolosArena(this);
 
@@ -282,7 +287,7 @@ public class Arena extends BukkitRunnable {
 			}
 		}
 
-		return playerSpawnPoints == null ? Collections.<Location>emptyList() : playerSpawnPoints;
+		return Collections.<Location>emptyList();
 	}
 
 	public void teleportAllToEndLocation() {

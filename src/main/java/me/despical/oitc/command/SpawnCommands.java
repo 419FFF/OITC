@@ -351,7 +351,9 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 		config.set(path + "playersSpawnPoints", serialized);
 
 		boolean wasReady = arena.isReady();
-		boolean enough = arena.getMode() == ArenaMode.DUOS || locations.size() >= arena.getMaximumPlayers();
+		int needed = arena.getMode() == ArenaMode.DUOS ? Math.max(2, arena.getMinimumPlayers()) : arena.getMaximumPlayers();
+		boolean linkedSolos = arena.getMode() == ArenaMode.DUOS && arenaRegistry.getSolosArena(arena) != null;
+		boolean enough = linkedSolos || locations.size() >= needed;
 
 		if (wasReady && !enough) {
 			config.set(path + "ready", false);
@@ -384,16 +386,8 @@ public class SpawnCommands extends AbstractCommandHandler implements Listener {
 			player.sendMessage(chatManager.prefixedRawMessage("&7Placed at " + where + " &e" + formatPoint(originX, originY, originZ) + "&7, shifted by &e" + formatPoint(shiftX, shiftY, shiftZ) + "&7."));
 		}
 
-		if (arena.getMode() == ArenaMode.DUOS) {
-			Arena solos = arenaRegistry.getSolosArena(arena);
-
-			if (solos != null) {
-				player.sendMessage(chatManager.prefixedRawMessage("&eRounds here use &e" + solos.getId() + "&e's spawns. Paste into that arena to move where players spawn."));
-			}
-		}
-
 		if (wasReady && !enough) {
-			player.sendMessage(chatManager.prefixedRawMessage("&e" + arena.getId() + " &eneeds &e" + arena.getMaximumPlayers() + " &espawns, so it is no longer ready."));
+			player.sendMessage(chatManager.prefixedRawMessage("&e" + arena.getId() + " &eneeds &e" + needed + " &espawns, so it is no longer ready."));
 		}
 	}
 
