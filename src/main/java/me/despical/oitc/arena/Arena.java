@@ -25,6 +25,8 @@ import me.despical.oitc.Main;
 import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.api.events.game.OITCGameStartEvent;
 import me.despical.oitc.api.events.game.OITCGameStateChangeEvent;
+import me.despical.oitc.arena.duos.Duos;
+import me.despical.oitc.arena.duos.TeamSelector;
 import me.despical.oitc.arena.managers.GameBarManager;
 import me.despical.oitc.arena.managers.ScoreboardManager;
 import me.despical.oitc.arena.options.ArenaOption;
@@ -54,6 +56,7 @@ public class Arena extends BukkitRunnable {
 	private String id;
 	private final GameBarManager gameBarManager;
 	private final ScoreboardManager scoreboardManager;
+	private final Duos duos = new Duos(this);
 
 	private final Set<Player> players;
 	private final Map<ArenaOption, Integer> arenaOptions;
@@ -105,6 +108,10 @@ public class Arena extends BukkitRunnable {
 
 	public ScoreboardManager getScoreboardManager() {
 		return scoreboardManager;
+	}
+
+	public Duos duos() {
+		return duos;
 	}
 
 	public GameBarManager getGameBar() {
@@ -341,6 +348,7 @@ public class Arena extends BukkitRunnable {
 
 	public void removePlayer(Player player) {
 		players.remove(player);
+		duos.leave(player);
 	}
 
 	public Set<Player> getPlayersLeft() {
@@ -370,7 +378,11 @@ public class Arena extends BukkitRunnable {
 	public void run() {
 		if (players.isEmpty() && arenaState == ArenaState.WAITING_FOR_PLAYERS) {
 			return;
-		} else if (arenaState != ArenaState.RESTARTING) {
+		}
+
+		scoreboardManager.refresh();
+
+		if (arenaState != ArenaState.RESTARTING) {
 			gameBarManager.handleGameBar();
 		}
 
@@ -422,6 +434,7 @@ public class Arena extends BukkitRunnable {
 				}
 
 				if (getTimer() == 0 || forceStart) {
+					duos.assignForStart();
 					setArenaState(ArenaState.IN_GAME);
 
 					plugin.getServer().getPluginManager().callEvent(new OITCGameStartEvent(this));
@@ -439,7 +452,12 @@ public class Arena extends BukkitRunnable {
 						player.sendMessage(chatManager.prefixedMessage("in_game.messages.lobby_messages.game_started"));
 
 						plugin.getGameItemManager().giveKit(player, this);
+						duos.dress(player);
+						TeamSelector.close(player);
 					}
+
+					scoreboardManager.applyTeams();
+					scoreboardManager.refresh();
 
 					if (forceStart) {
 						forceStart = false;
@@ -449,9 +467,9 @@ public class Arena extends BukkitRunnable {
 				setTimer(getTimer() - 1);
 				break;
 			case IN_GAME:
-				int playerSize = getPlayersLeft().size();
+				boolean finished = getMode() == ArenaMode.DUOS ? duos.elimination() : getPlayersLeft().size() < 2;
 
-				if (playerSize < 2 || getTimer() <= 0) {
+				if (finished || getTimer() <= 0) {
 					ArenaManager.stopGame(false, this);
 					return;
 				}
@@ -489,6 +507,7 @@ public class Arena extends BukkitRunnable {
 						}
 					}
 
+					player.setPlayerListName(null);
 					player.setGameMode(GameMode.SURVIVAL);
 					player.setFlySpeed(.1f);
 					player.setWalkSpeed(.2f);
@@ -519,6 +538,7 @@ public class Arena extends BukkitRunnable {
 				setArenaState(ArenaState.RESTARTING);
 				break;
 			case RESTARTING:
+				duos.clear();
 				plugin.getUserManager().getUsers(this).forEach(user -> user.setSpectator(false));
 				players.clear();
 

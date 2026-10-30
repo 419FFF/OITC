@@ -28,17 +28,25 @@ import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.api.events.game.OITCGameJoinAttemptEvent;
 import me.despical.oitc.api.events.game.OITCGameLeaveAttemptEvent;
 import me.despical.oitc.api.events.game.OITCGameStopEvent;
+import me.despical.oitc.arena.duos.ArenaTeam;
+import me.despical.oitc.arena.duos.TeamSelector;
 import me.despical.oitc.arena.options.ArenaOption;
 import me.despical.oitc.handlers.ChatManager;
 import me.despical.oitc.handlers.ChatManager.ActionType;
 import me.despical.oitc.handlers.rewards.Reward;
 import me.despical.oitc.user.User;
+import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * @author Despical
@@ -165,6 +173,7 @@ public class ArenaManager {
 			player.setFlying(true);
 
 			ArenaUtils.hidePlayer(player, arena);
+			arena.getScoreboardManager().refresh();
 
 			hide_player: {
 				if (!ArenaUtils.shouldHide()) break hide_player;
@@ -188,6 +197,12 @@ public class ArenaManager {
 		ArenaUtils.showPlayer(player, arena);
 		ArenaUtils.updateNameTagsVisibility(player);
 
+		if (arena.getMode() == ArenaMode.DUOS && arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)) {
+			arena.duos().join(player);
+			TeamSelector.give(player, arena);
+		}
+
+		arena.getScoreboardManager().refresh();
 		chatManager.broadcastAction(arena, user, ActionType.JOIN);
 		plugin.getSignManager().updateSigns();
 	}
@@ -213,7 +228,11 @@ public class ArenaManager {
 		arena.removePlayer(player);
 
 		if (arena.getArenaState() == ArenaState.IN_GAME && !user.isSpectator()) {
-			if (arena.getPlayersLeft().size() == 1) {
+			boolean last = arena.getMode() == ArenaMode.DUOS
+				? arena.duos().elimination() && !arena.getPlayers().isEmpty()
+				: arena.getPlayersLeft().size() == 1;
+
+			if (last) {
 				stopGame(false, arena);
 			}
 		}
@@ -258,6 +277,7 @@ public class ArenaManager {
 		}
 
 		plugin.getUserManager().saveAllStatistic(user);
+		arena.getScoreboardManager().refresh();
 		plugin.getSignManager().updateSigns();
 	}
 
@@ -277,19 +297,40 @@ public class ArenaManager {
 
 		arena.showPlayers();
 
-		String topPlayerName = arena.getScoreboardManager().getTopPlayerName(0);
+		String winnerName = winnerLabel(arena);
+		Set<UUID> winners = new HashSet<UUID>();
+
+		if (arena.getMode() == ArenaMode.DUOS) {
+			for (ArenaTeam team : arena.duos().leaders()) {
+				for (Player member : team.online()) {
+					if (!arena.getPlayers().contains(member)) {
+						continue;
+					}
+
+					if (!plugin.getUserManager().getUser(member).isSpectator()) {
+						winners.add(member.getUniqueId());
+					}
+				}
+			}
+		} else {
+			for (Player playing : arena.getPlayers()) {
+				if (winnerName.equals(playing.getName())) {
+					winners.add(playing.getUniqueId());
+				}
+			}
+		}
 
 		for (Player player : arena.getPlayers()) {
 			arena.getScoreboardManager().stopAllScoreboards();
 
 			User user = plugin.getUserManager().getUser(player);
 
-			if (topPlayerName.equals(player.getName())) {
+			if (winners.contains(player.getUniqueId())) {
 				user.addStat(StatsStorage.StatisticType.WINS, 1);
 				user.performReward(Reward.RewardType.WIN);
-				user.sendTitle(chatManager.message("in_game.messages.game_end_messages.titles.win"), chatManager.message("in_game.messages.game_end_messages.subtitles.win").replace("%winner%", topPlayerName));
+				user.sendTitle(chatManager.message("in_game.messages.game_end_messages.titles.win"), chatManager.message("in_game.messages.game_end_messages.subtitles.win").replace("%winner%", winnerName));
 			} else {
-				user.sendTitle(chatManager.message("in_game.messages.game_end_messages.titles.lose"), chatManager.message("in_game.messages.game_end_messages.subtitles.lose").replace("%winner%", topPlayerName));
+				user.sendTitle(chatManager.message("in_game.messages.game_end_messages.titles.lose"), chatManager.message("in_game.messages.game_end_messages.subtitles.lose").replace("%winner%", winnerName));
 
 				if (!user.isSpectator()) {
 					user.addStat(StatsStorage.StatisticType.LOSES, 1);
@@ -323,15 +364,49 @@ public class ArenaManager {
 		}
 	}
 
+	private static String winnerLabel(Arena arena) {
+		if (arena.getMode() != ArenaMode.DUOS) {
+			return arena.getScoreboardManager().getTopPlayerName(0);
+		}
+
+		List<ArenaTeam> leaders = arena.duos().leaders();
+
+		if (leaders.isEmpty()) {
+			return "Nobody";
+		}
+
+		StringBuilder builder = new StringBuilder();
+
+		for (int i = 0; i < leaders.size(); i++) {
+			if (i > 0) {
+				builder.append(ChatColor.GRAY).append(", ");
+			}
+
+			builder.append(arena.duos().label(leaders.get(i)));
+		}
+
+		return builder.toString();
+	}
+
+	private static int winnerScore(Arena arena, String winnerName) {
+		if (arena.getMode() == ArenaMode.DUOS) {
+			List<ArenaTeam> leaders = arena.duos().leaders();
+			return leaders.isEmpty() ? 0 : leaders.get(0).score();
+		}
+
+		return StatsStorage.getUserStats(plugin.getServer().getPlayer(winnerName), StatsStorage.StatisticType.LOCAL_KILLS);
+	}
+
 	private static String formatSummaryPlaceholders(String msg, Arena arena, Player player) {
-		String formatted = msg, topPlayerName = arena.getScoreboardManager().getTopPlayerName(0);
+		String formatted = msg;
+		String winnerName = winnerLabel(arena);
 
 		User user = plugin.getUserManager().getUser(player);
 		formatted = formatted.replace("%score%", StatsStorage.StatisticType.LOCAL_KILLS.from(user));
 		formatted = formatted.replace("%deaths%", StatsStorage.StatisticType.LOCAL_DEATHS.from(user));
 		formatted = formatted.replace("%rank%", Integer.toString(arena.getScoreboardManager().getRank(player)));
-		formatted = formatted.replace("%winner%", topPlayerName);
-		formatted = formatted.replace("%winner_score%", Integer.toString(StatsStorage.getUserStats(plugin.getServer().getPlayer(topPlayerName), StatsStorage.StatisticType.LOCAL_KILLS)));
+		formatted = formatted.replace("%winner%", winnerName);
+		formatted = formatted.replace("%winner_score%", Integer.toString(winnerScore(arena, winnerName)));
 
 		if (chatManager.isPapiEnabled()) {
 			formatted = PlaceholderAPI.setPlaceholders(player, formatted);

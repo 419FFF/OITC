@@ -28,6 +28,7 @@ import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaRegistry;
 import me.despical.oitc.arena.ArenaUtils;
+import me.despical.oitc.arena.duos.TeamSelector;
 import me.despical.oitc.arena.selector.ArenaSelectorGUI;
 import me.despical.oitc.handlers.lobby.LobbyListener;
 import me.despical.oitc.handlers.lobby.LobbyManager;
@@ -126,6 +127,8 @@ public class Main extends JavaPlugin {
 				arena.teleportToEndLocation(player);
 				arena.getGameBar().doBarAction(user, 0);
 				arena.getScoreboardManager().removeScoreboard(player);
+				user.removeScoreboard();
+				player.setPlayerListName(null);
 
 				player.setFlySpeed(.1F);
 				player.setWalkSpeed(.2F);
@@ -167,6 +170,7 @@ public class Main extends JavaPlugin {
 		if (chatManager.isPapiEnabled()) new PlaceholderManager(this);
 
 		ScoreboardLib.setPluginInstance(this);
+		new TeamSelector(this);
 		EventListener.registerEvents(this);
 		User.cooldownHandlerTask();
 

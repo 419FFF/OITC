@@ -19,23 +19,25 @@
 package me.despical.oitc.arena.managers;
 
 import me.clip.placeholderapi.PlaceholderAPI;
-import me.despical.commons.scoreboard.ScoreboardLib;
-import me.despical.commons.scoreboard.common.EntryBuilder;
-import me.despical.commons.scoreboard.type.Entry;
-import me.despical.commons.scoreboard.type.Scoreboard;
-import me.despical.commons.scoreboard.type.ScoreboardHandler;
 import me.despical.commons.string.StringFormatUtils;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
 import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
+import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
+import me.despical.oitc.arena.duos.ArenaTeam;
 import me.despical.oitc.handlers.ChatManager;
 import me.despical.oitc.user.User;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -48,85 +50,171 @@ public class ScoreboardManager {
 	private final Main plugin;
 	private final Arena arena;
 	private final ChatManager chatManager;
-	private final Set<Scoreboard> scoreboards;
+	private final Map<UUID, Sidebar> scoreboards = new ConcurrentHashMap<UUID, Sidebar>();
 
 	public ScoreboardManager(Main plugin, Arena arena) {
 		this.plugin = plugin;
 		this.arena = arena;
 		this.chatManager = plugin.getChatManager();
-		this.scoreboards = new HashSet<>();
 	}
 
 	public void createScoreboard(Player player) {
-		if (!plugin.getOption(ConfigPreferences.Option.SCOREBOARD_ENABLED)) {
+		if (!plugin.getOption(ConfigPreferences.Option.SCOREBOARD_ENABLED) || player == null) {
 			return;
 		}
 
-		Scoreboard scoreboard = ScoreboardLib.createScoreboard(player).setHandler(new ScoreboardHandler() {
-
-			@Override
-			public String getTitle(Player player) {
-				return chatManager.message("Scoreboard.Title");
-			}
-
-			@Override
-			public List<Entry> getEntries(Player player) {
-				return formatScoreboard(player);
-			}
-		});
-
-		scoreboard.activate();
-		scoreboards.add(scoreboard);
+		Sidebar sidebar = new Sidebar(player);
+		scoreboards.put(player.getUniqueId(), sidebar);
+		sidebar.update(title(), lines(player));
 	}
 
 	public void removeScoreboard(Player player) {
-		for (Scoreboard board : scoreboards) {
-			if (board.getHolder().equals(player)) {
-				scoreboards.remove(board);
-				board.deactivate();
-				return;
-			}
+		if (player != null) {
+			scoreboards.remove(player.getUniqueId());
 		}
 	}
 
 	public void stopAllScoreboards() {
-		scoreboards.forEach(Scoreboard::deactivate);
 		scoreboards.clear();
 	}
 
-	private List<Entry> formatScoreboard(Player player) {
-		EntryBuilder builder = new EntryBuilder();
-		List<String> lines;
+	public Sidebar sidebar(Player player) {
+		return player == null ? null : scoreboards.get(player.getUniqueId());
+	}
 
-		if (arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
-			lines = chatManager.getStringList("Scoreboard.Content.Playing");
-		} else {
-			lines = chatManager.getStringList("Scoreboard.Content." + arena.getArenaState().getDefaultName());
+	/**
+	 * Paints each duos color onto every viewer sidebar. Safe to call again: an entry that is
+	 * already on that color team is left alone, so the client does not redraw the nametag.
+	 */
+	public void applyTeams() {
+		if (arena.getMode() != ArenaMode.DUOS) {
+			return;
 		}
 
-		User user = plugin.getUserManager().getUser(player);
+		List<Player> viewers = arena.getPlayers();
 
-		for (String line : lines) {
-			String formattedLine = formatScoreboardLine(line, user);
+		for (Player viewer : viewers) {
+			Sidebar sidebar = scoreboards.get(viewer.getUniqueId());
 
-			if (formattedLine.equals("%empty%")) {
+			if (sidebar == null) {
 				continue;
 			}
 
-			builder.next(formattedLine);
+			for (Player subject : viewers) {
+				ArenaTeam team = arena.duos().team(subject);
+
+				if (team == null) {
+					sidebar.clearTag(subject);
+					sidebar.hideNametag(subject, false);
+				} else {
+					sidebar.tag(subject, team.color().chat());
+				}
+			}
+		}
+	}
+
+	public void refresh() {
+		if (scoreboards.isEmpty()) {
+			return;
 		}
 
-		return builder.build();
+		String title = title();
+
+		for (Map.Entry<UUID, Sidebar> entry : new ArrayList<Map.Entry<UUID, Sidebar>>(scoreboards.entrySet())) {
+			Player player = plugin.getServer().getPlayer(entry.getKey());
+
+			if (player == null || !player.isOnline()) {
+				scoreboards.remove(entry.getKey());
+				continue;
+			}
+
+			entry.getValue().update(title, lines(player));
+		}
+
+		applyTeams();
+	}
+
+	private String title() {
+		String title = chatManager.message("Scoreboard.Title");
+		return title == null ? "" : title;
+	}
+
+	private List<String> lines(Player player) {
+		List<String> source;
+
+		if (arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
+			source = chatManager.getStringList("Scoreboard.Content.Playing");
+		} else {
+			source = chatManager.getStringList("Scoreboard.Content." + arena.getArenaState().getDefaultName());
+		}
+
+		User user = plugin.getUserManager().getUser(player);
+		boolean teams = arena.getMode() == ArenaMode.DUOS && arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING);
+		List<String> formatted = new ArrayList<String>();
+		boolean placed = false;
+
+		for (String line : source) {
+			if (teams && line != null && line.contains("%top_player_")) {
+				if (!placed) {
+					addTeamLines(formatted);
+					placed = true;
+				}
+
+				continue;
+			}
+
+			String text = formatScoreboardLine(line == null ? "" : line, user);
+
+			if ("%empty%".equals(text)) {
+				continue;
+			}
+
+			formatted.add(text);
+		}
+
+		if (teams && !placed) {
+			List<String> withTeams = new ArrayList<String>();
+			addTeamLines(withTeams);
+			withTeams.addAll(formatted);
+			return withTeams;
+		}
+
+		return formatted;
+	}
+
+	private void addTeamLines(List<String> formatted) {
+		for (ArenaTeam team : arena.duos().ranked()) {
+			String line = chatManager.message("Scoreboard.Top-Player-Format");
+			line = line.replace("%player%", team.color().code() + team.color().getName());
+			line = line.replace("%score%", Integer.toString(team.score()));
+			formatted.add(chatManager.coloredRawMessage(line));
+		}
 	}
 
 	private String formatScoreboardLine(String line, User user) {
+		String map = arena.getMapName() == null ? "" : arena.getMapName();
+
+		if (map.length() > 16) {
+			map = map.substring(0, 16);
+		}
+
+		int kills = user.getStat(StatsStorage.StatisticType.LOCAL_KILLS);
+
+		if (arena.getMode() == ArenaMode.DUOS) {
+			ArenaTeam team = arena.duos().team(user.getPlayer());
+
+			if (team != null) {
+				kills = team.score();
+			}
+		}
+
 		line = line.replace("%time%", Integer.toString(arena.getTimer()));
 		line = line.replace("%formatted_time%", StringFormatUtils.formatIntoMMSS(arena.getTimer()));
-		line = line.replace("%map_name%", arena.getMapName());
+		line = line.replace("%map_name%", map);
 		line = line.replace("%players%", Integer.toString(arena.getPlayers().size()));
 		line = line.replace("%max_players%", Integer.toString(arena.getMaximumPlayers()));
 		line = line.replace("%min_players%", Integer.toString(arena.getMinimumPlayers()));
-		line = line.replace("%kills%", Integer.toString(user.getStat(StatsStorage.StatisticType.LOCAL_KILLS)));
+		line = line.replace("%kills%", Integer.toString(kills));
 		line = line.replace("%deaths%", Integer.toString(user.getStat(StatsStorage.StatisticType.LOCAL_DEATHS)));
 		line = line.replace("%kill_streak%", Integer.toString(user.getStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK)));
 
@@ -185,6 +273,10 @@ public class ScoreboardManager {
 	}
 
 	public int getRank(Player player) {
+		if (arena.getMode() == ArenaMode.DUOS) {
+			return arena.duos().rank(player);
+		}
+
 		return this.getRank(getSortedLeaderboard(), player);
 	}
 

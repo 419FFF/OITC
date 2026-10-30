@@ -24,6 +24,8 @@ import me.despical.oitc.api.events.game.OITCGameStartEvent;
 import me.despical.oitc.api.events.game.OITCGameStopEvent;
 import me.despical.oitc.api.events.player.OITCPlayerStatisticChangeEvent;
 import me.despical.oitc.arena.Arena;
+import me.despical.oitc.arena.ArenaMode;
+import me.despical.oitc.arena.duos.ArenaTeam;
 import org.bukkit.Location;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Player;
@@ -160,8 +162,15 @@ public class OitcAchievements extends Addon<Main> {
 			if (number >= 1000) unlock(player, "oitc.kills.1000");
 		}
 		int score = plugin.getConfig().getInt("Winning-Score", 25);
-		if (type == StatsStorage.StatisticType.LOCAL_KILLS && number >= score) {
-			win(player, event.getArena(), score);
+		Arena arena = event.getArena();
+		boolean duos = arena != null && arena.getMode() == ArenaMode.DUOS;
+
+		if (type == StatsStorage.StatisticType.LOCAL_KILLS && number >= score && !duos) {
+			win(player, arena, score);
+		}
+
+		if (type == StatsStorage.StatisticType.WINS && duos) {
+			win(player, arena, score);
 		}
 	}
 
@@ -246,6 +255,22 @@ public class OitcAchievements extends Addon<Main> {
 			bit |= 4;
 		}
 		grantBit(player, bit);
+		if (arena != null && arena.getMode() == ArenaMode.DUOS) {
+			List<ArenaTeam> leaders = arena.duos().leaders();
+
+			for (ArenaTeam team : arena.duos().ranked()) {
+				if (leaders.contains(team) || team.score() != score - 1) {
+					continue;
+				}
+
+				for (Player other : team.online()) {
+					unlock(other, "oitc.so-close");
+				}
+			}
+
+			return;
+		}
+
 		for (Player other : arena.getPlayers()) {
 			if (other.equals(player)) {
 				continue;

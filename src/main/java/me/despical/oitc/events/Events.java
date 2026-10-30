@@ -30,7 +30,9 @@ import me.despical.oitc.Main;
 import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaManager;
+import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
+import me.despical.oitc.arena.duos.ArenaTeam;
 import me.despical.oitc.handlers.rewards.Reward;
 import me.despical.oitc.user.User;
 import me.despical.oitc.util.Utils;
@@ -251,6 +253,13 @@ public class Events extends EventListener {
 		Player damager = (Player) e.getDamager();
 
 		if (arenaRegistry.isInArena(player) && arenaRegistry.isInArena(damager)) {
+			Arena arena = arenaRegistry.getArena(player);
+
+			if (arena != null && arena.duos().together(player, damager)) {
+				e.setCancelled(true);
+				return;
+			}
+
 			User user = plugin.getUserManager().getUser(player);
 
 			if (user.getCooldown("respawn_protection") > 0) {
@@ -273,6 +282,14 @@ public class Events extends EventListener {
 
 		if (arenaRegistry.isInArena(player) && arenaRegistry.isInArena(shooter)) {
 			if (!player.getUniqueId().equals(shooter.getUniqueId())) {
+				Arena arena = arenaRegistry.getArena(player);
+
+				if (arena != null && arena.duos().together(player, shooter)) {
+					e.setCancelled(true);
+					plugin.getGameItemManager().giveArrow(shooter, arena);
+					return;
+				}
+
 				User user = plugin.getUserManager().getUser(player);
 
 				if (user.getCooldown("respawn_protection") > 0) {
@@ -315,6 +332,7 @@ public class Events extends EventListener {
 
 		if (killer == null) {
 			arena.broadcastMessage(chatManager.prefixedMessage("in_game.messages.unknown_death").replace("%player%", victim.getName()));
+			arena.getScoreboardManager().refresh();
 			return;
 		}
 
@@ -338,8 +356,17 @@ public class Events extends EventListener {
 		}
 
 		plugin.getGameItemManager().giveArrow(killer, arena);
+		arena.getScoreboardManager().refresh();
 
-		if (StatsStorage.getUserStats(killer, StatsStorage.StatisticType.LOCAL_KILLS) == plugin.getConfig().getInt("Winning-Score", 25)) {
+		int winningScore = plugin.getConfig().getInt("Winning-Score", 25);
+
+		if (arena.getMode() == ArenaMode.DUOS) {
+			ArenaTeam team = arena.duos().team(killer);
+
+			if (team != null && team.score() >= winningScore) {
+				ArenaManager.stopGame(false, arena);
+			}
+		} else if (StatsStorage.getUserStats(killer, StatsStorage.StatisticType.LOCAL_KILLS) == winningScore) {
 			ArenaManager.stopGame(false, arena);
 		}
 	}
@@ -362,6 +389,7 @@ public class Events extends EventListener {
 		Titles.sendTitle(player, 10, 40, 10, "", chatManager.message("in_game.messages.death_subtitle"));
 
 		plugin.getGameItemManager().giveKit(player, arena);
+		arena.duos().dress(player);
 	}
 
 	@EventHandler
@@ -493,8 +521,18 @@ public class Events extends EventListener {
 
 	private String formatChatPlaceholders(String message, Player player, String saidMessage) {
 		String formatted = message;
+		String name = player.getName();
+		Arena arena = arenaRegistry.getArena(player);
 
-		formatted = formatted.replace("%player%", player.getName());
+		if (arena != null) {
+			ArenaTeam team = arena.duos().team(player);
+
+			if (team != null) {
+				name = team.color().code() + name + "&7";
+			}
+		}
+
+		formatted = formatted.replace("%player%", name);
 		formatted = formatted.replace("%message%", ChatColor.stripColor(saidMessage));
 
 		if (chatManager.isPapiEnabled()) {

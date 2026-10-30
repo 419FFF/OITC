@@ -8,6 +8,7 @@ softdepend:
   - ProtocolLib
   - WorldEdit
   - FastAsyncWorldEdit
+  - slopCore
 
 permissions:
   oitc.admin.*:
