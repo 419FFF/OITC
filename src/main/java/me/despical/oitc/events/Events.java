@@ -54,10 +54,6 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.*;
 import org.bukkit.potion.PotionEffectType;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 /**
  * @author Despical
  * <p>
@@ -65,11 +61,8 @@ import java.util.UUID;
  */
 public class Events extends EventListener {
 
-	private final Map<UUID, Arena> teleportToEnd;
-
 	public Events(Main plugin) {
 		super(plugin);
-		this.teleportToEnd = new HashMap<>();
 	}
 
 	@EventHandler
@@ -88,10 +81,8 @@ public class Events extends EventListener {
 		Player eventPlayer = event.getPlayer();
 		userManager.addUser(eventPlayer);
 
-		Arena arena = teleportToEnd.remove(eventPlayer.getUniqueId());
-
-		if (arena != null && !plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
-			sendToLobbyAfterJoin(eventPlayer, arena);
+		if (!plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
+			sendToLobby(eventPlayer);
 		}
 
 		if (plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
@@ -141,11 +132,23 @@ public class Events extends EventListener {
 		handleQuit(event.getPlayer());
 	}
 
+	@EventHandler(priority = EventPriority.MONITOR)
+	public void onLoginSpawnLobby(PlayerLoginEvent event) {
+		if (event.getResult() != PlayerLoginEvent.Result.ALLOWED) {
+			return;
+		}
+
+		Location lobby = lobby();
+
+		if (lobby != null) {
+			LogoutLocation.apply(event.getPlayer(), lobby);
+		}
+	}
+
 	private void handleQuit(Player player) {
 		final Arena arena = arenaRegistry.getArena(player);
 
 		if (arena != null) {
-			teleportToEnd.put(player.getUniqueId(), arena);
 			ArenaManager.leaveAttempt(player, arena, true);
 		}
 
@@ -154,48 +157,44 @@ public class Events extends EventListener {
 
 	@EventHandler(priority = EventPriority.MONITOR)
 	public void onQuitSaveLobby(PlayerQuitEvent event) {
-		Arena arena = teleportToEnd.get(event.getPlayer().getUniqueId());
-
-		if (arena != null) {
-			saveLobbyLogout(event.getPlayer(), arena);
-		}
-	}
-
-	private void saveLobbyLogout(Player player, Arena arena) {
-		if (plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
-			return;
-		}
-
-		Location lobby = arena.getEndLocation();
+		Location lobby = lobby();
 
 		if (lobby != null) {
-			LogoutLocation.apply(player, lobby);
+			LogoutLocation.apply(event.getPlayer(), lobby);
 		}
 	}
 
-	private void sendToLobbyAfterJoin(Player player, Arena arena) {
+	private void sendToLobby(Player player) {
+		teleportLobby(player);
+
 		long[] delays = {1L, 15L};
 
 		for (long delay : delays) {
-			plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-				if (!player.isOnline() || arenaRegistry.getArena(player) != null) {
-					return;
-				}
-
-				Location lobby = arena.getEndLocation();
-
-				if (lobby == null || lobby.getWorld() == null) {
-					return;
-				}
-
-				if (lobby.getWorld().equals(player.getWorld()) && player.getLocation().distanceSquared(lobby) <= 9) {
-					return;
-				}
-
-				player.teleport(lobby);
-				player.setFallDistance(0F);
-			}, delay);
+			plugin.getServer().getScheduler().runTaskLater(plugin, () -> teleportLobby(player), delay);
 		}
+	}
+
+	private void teleportLobby(Player player) {
+		if (!player.isOnline() || arenaRegistry.getArena(player) != null) {
+			return;
+		}
+
+		Location lobby = lobby();
+
+		if (lobby == null) {
+			return;
+		}
+
+		player.teleport(lobby);
+		player.setFallDistance(0F);
+	}
+
+	private Location lobby() {
+		if (plugin.getLobbyManager() == null || !plugin.getLobbyManager().isSet()) {
+			return null;
+		}
+
+		return plugin.getLobbyManager().getLobbyLocation();
 	}
 
 	@EventHandler
@@ -415,7 +414,15 @@ public class Events extends EventListener {
 		Player player = event.getPlayer();
 		Arena arena = arenaRegistry.getArena(player);
 
-		if (arena == null) return;
+		if (arena == null || arena.getArenaState() != ArenaState.IN_GAME) {
+			Location lobby = lobby();
+
+			if (lobby != null) {
+				event.setRespawnLocation(lobby);
+			}
+
+			return;
+		}
 
 		event.setRespawnLocation(arena.getRandomSpawnPoint());
 

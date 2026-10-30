@@ -53,6 +53,7 @@ import me.despical.oitc.user.data.MySQLStatistics;
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SimplePie;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
@@ -144,6 +145,15 @@ public class Main extends JavaPlugin {
 			}
 
 			arena.teleportAllToEndLocation();
+		}
+
+		if (lobbyManager != null && lobbyManager.isSet()) {
+			Location lobby = lobbyManager.getLobbyLocation();
+
+			for (Player player : getServer().getOnlinePlayers()) {
+				player.teleport(lobby);
+				LogoutLocation.apply(player, lobby);
+			}
 		}
 	}
 	
