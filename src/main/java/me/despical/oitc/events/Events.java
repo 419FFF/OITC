@@ -39,6 +39,7 @@ import me.despical.oitc.user.User;
 import me.despical.oitc.util.Utils;
 import org.bukkit.ChatColor;
 import org.bukkit.Effect;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.*;
@@ -189,6 +190,15 @@ public class Events extends EventListener {
 		player.setFallDistance(0F);
 	}
 
+	private boolean creativeInLobby(Player player) {
+		if (player.getGameMode() != GameMode.CREATIVE) {
+			return false;
+		}
+
+		Arena arena = arenaRegistry.getArena(player);
+		return arena == null || arena.getArenaState() != ArenaState.IN_GAME;
+	}
+
 	private Location lobby() {
 		if (plugin.getLobbyManager() == null || !plugin.getLobbyManager().isSet()) {
 			return null;
@@ -251,14 +261,14 @@ public class Events extends EventListener {
 
 	@EventHandler
 	public void onBlockBreak(BlockBreakEvent event) {
-		if (arenaRegistry.isInArena(event.getPlayer())) {
+		if (arenaRegistry.isInArena(event.getPlayer()) && !creativeInLobby(event.getPlayer())) {
 			event.setCancelled(true);
 		}
 	}
 
 	@EventHandler
 	public void onBuild(BlockPlaceEvent event) {
-		if (arenaRegistry.isInArena(event.getPlayer())) {
+		if (arenaRegistry.isInArena(event.getPlayer()) && !creativeInLobby(event.getPlayer())) {
 			event.setCancelled(true);
 		}
 	}

@@ -22,17 +22,21 @@ import me.despical.oitc.Main;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaState;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 
 /**
  * The shared lobby is a safe zone. Players there do not lose hunger and do not take damage.
+ * They also cannot break or place blocks unless they are in creative.
  * A round that is actually running is left alone, even if its map is in the lobby world.
  */
 public class LobbyListener implements Listener {
@@ -95,6 +99,24 @@ public class LobbyListener implements Listener {
 		player.setSaturation(20F);
 	}
 
+	@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+	public void onBreak(BlockBreakEvent event) {
+		if (canBuild(event.getPlayer())) {
+			return;
+		}
+
+		event.setCancelled(true);
+	}
+
+	@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+	public void onPlace(BlockPlaceEvent event) {
+		if (canBuild(event.getPlayer())) {
+			return;
+		}
+
+		event.setCancelled(true);
+	}
+
 	@EventHandler(ignoreCancelled = true)
 	public void onMove(PlayerMoveEvent event) {
 		LobbyManager lobby = plugin.getLobbyManager();
@@ -129,5 +151,9 @@ public class LobbyListener implements Listener {
 
 		Arena arena = plugin.getArenaRegistry().getArena(player);
 		return arena == null || arena.getArenaState() != ArenaState.IN_GAME;
+	}
+
+	private boolean canBuild(Player player) {
+		return !isProtected(player) || player.getGameMode() == GameMode.CREATIVE;
 	}
 }
