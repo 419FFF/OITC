@@ -341,6 +341,7 @@ public class Arena extends BukkitRunnable {
 	public void removePlayer(Player player) {
 		players.remove(player);
 		duos.leave(player);
+		ArenaUtils.releaseTab(player);
 	}
 
 	public Set<Player> getPlayersLeft() {

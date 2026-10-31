@@ -42,6 +42,22 @@ Respawn-Protection:
 # Should we create some cool scoreboards?
 Scoreboard-Enabled: true
 
+# Tab list, same idea as BedWars format-tab.
+# The player name is always in the middle. Prefix and suffix are each at most 16 characters.
+# Placeholders: {teamColor} {teamName} {player}
+# Solos and 1v1 default to the name only. Duos defaults to the team color plus the name.
+Tab-List:
+  Enabled: true
+  solos:
+    Prefix: ""
+    Suffix: ""
+  "1v1":
+    Prefix: ""
+    Suffix: ""
+  duos:
+    Prefix: "{teamColor}"
+    Suffix: ""
+
 # Spigot 1.8.8 has no boss bar, so this option is ignored.
 Game-Bar-Enabled: false
 

@@ -9,7 +9,9 @@ import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Sidebar that keeps one entry per row. Lines change by updating the team text,
@@ -28,11 +30,21 @@ public final class Sidebar {
 	private String title = "";
 	private int shown;
 	private Team hidden;
+	private final Map<String, String> tabIds = new HashMap<String, String>();
+	private int tabSeq;
 
 	public Sidebar(Player player) {
+		this(player, true);
+	}
+
+	public Sidebar(Player player, boolean display) {
 		this.board = Bukkit.getScoreboardManager().getNewScoreboard();
 		this.objective = board.registerNewObjective("oitc", "dummy");
-		this.objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+
+		if (display) {
+			this.objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+		}
+
 		this.objective.setDisplayName("OITC");
 
 		for (int i = 0; i < ROWS; i++) {
@@ -43,6 +55,49 @@ public final class Sidebar {
 		}
 
 		player.setScoreboard(board);
+	}
+
+	public Scoreboard getBoard() {
+		return board;
+	}
+
+	/**
+	 * One team per player, like BedWars tab entries. Prefix and suffix sit beside the name.
+	 * An entry that is already on that team is left in place.
+	 */
+	public void formatEntry(Player subject, String prefix, String suffix, NameTagVisibility visibility) {
+		if (subject == null) {
+			return;
+		}
+
+		String name = subject.getName();
+		String id = teamId(name);
+		Team team = board.getTeam(id);
+
+		if (team == null) {
+			team = board.registerNewTeam(id);
+			team.setCanSeeFriendlyInvisibles(false);
+		}
+
+		String safePrefix = prefix == null ? "" : prefix;
+		String safeSuffix = suffix == null ? "" : suffix;
+
+		if (!safePrefix.equals(team.getPrefix())) {
+			team.setPrefix(safePrefix);
+		}
+
+		if (!safeSuffix.equals(team.getSuffix())) {
+			team.setSuffix(safeSuffix);
+		}
+
+		if (team.getNameTagVisibility() != visibility) {
+			team.setNameTagVisibility(visibility);
+		}
+
+		if (!team.hasEntry(name)) {
+			strip(name);
+			team.addEntry(name);
+		}
 	}
 
 	public void update(String title, List<String> lines) {
@@ -135,11 +190,31 @@ public final class Sidebar {
 		}
 	}
 
+	private String teamId(String name) {
+		String id = tabIds.get(name);
+
+		if (id != null) {
+			return id;
+		}
+
+		id = "t" + tabSeq++;
+		tabIds.put(name, id);
+		return id;
+	}
+
 	private void clearTag(String name) {
+		strip(name);
+	}
+
+	private void strip(String name) {
 		for (Team team : board.getTeams()) {
 			String id = team.getName();
 
-			if (id.startsWith("n") && team.hasEntry(name)) {
+			if (id.startsWith("l")) {
+				continue;
+			}
+
+			if (team.hasEntry(name)) {
 				team.removeEntry(name);
 			}
 		}

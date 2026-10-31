@@ -192,9 +192,7 @@ public class Main extends JavaPlugin {
 		new PlayerCommands();
 		new SpawnCommands();
 
-		if (getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN)) {
-			getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(ArenaUtils::updateNameTagsVisibility), 60, 140);
-		}
+		getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(ArenaUtils::updateNameTagsVisibility), 60, 140);
 	}
 
 	private void startPluginMetrics() {
@@ -217,6 +215,7 @@ public class Main extends JavaPlugin {
 		saveDefaultConfig();
 
 		Collections.streamOf("arenas", "bungee", "rewards", "stats", "items", "mysql", "messages", "lobby", "arena_selector").filter(name -> !new File(getDataFolder(),name + ".yml").exists()).forEach(name -> saveResource(name + ".yml", false));
+		me.despical.oitc.arena.TabFormat.install(this);
 	}
 
 	@NotNull

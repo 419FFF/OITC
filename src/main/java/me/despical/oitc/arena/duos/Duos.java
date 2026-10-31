@@ -386,6 +386,17 @@ public final class Duos {
 	}
 
 	private void show(Player player, ArenaTeam team) {
+		if (me.despical.oitc.arena.TabFormat.enabled(plugin)) {
+			String list = player.getPlayerListName();
+
+			if (list != null && !list.equals(player.getName())) {
+				player.setPlayerListName(null);
+			}
+
+			me.despical.oitc.arena.ArenaUtils.updateNameTagsVisibility(player);
+			return;
+		}
+
 		if (team == null) {
 			player.setPlayerListName(null);
 			return;

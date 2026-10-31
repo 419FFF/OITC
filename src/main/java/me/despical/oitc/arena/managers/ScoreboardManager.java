@@ -87,30 +87,7 @@ public class ScoreboardManager {
 	 * already on that color team is left alone, so the client does not redraw the nametag.
 	 */
 	public void applyTeams() {
-		if (arena.getMode() != ArenaMode.DUOS) {
-			return;
-		}
-
-		List<Player> viewers = arena.getPlayers();
-
-		for (Player viewer : viewers) {
-			Sidebar sidebar = scoreboards.get(viewer.getUniqueId());
-
-			if (sidebar == null) {
-				continue;
-			}
-
-			for (Player subject : viewers) {
-				ArenaTeam team = arena.duos().team(subject);
-
-				if (team == null) {
-					sidebar.clearTag(subject);
-					sidebar.hideNametag(subject, false);
-				} else {
-					sidebar.tag(subject, team.color().chat());
-				}
-			}
-		}
+		me.despical.oitc.arena.ArenaUtils.refreshTab(arena);
 	}
 
 	public void refresh() {

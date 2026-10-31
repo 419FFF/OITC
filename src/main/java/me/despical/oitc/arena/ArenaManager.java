@@ -174,6 +174,7 @@ public class ArenaManager {
 
 			ArenaUtils.hidePlayer(player, arena);
 			arena.getScoreboardManager().refresh();
+			ArenaUtils.refreshTab(arena);
 
 			hide_player: {
 				if (!ArenaUtils.shouldHide()) break hide_player;
@@ -195,12 +196,13 @@ public class ArenaManager {
 		arena.showPlayers();
 
 		ArenaUtils.showPlayer(player, arena);
-		ArenaUtils.updateNameTagsVisibility(player);
 
 		if (arena.getMode() == ArenaMode.DUOS && arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)) {
 			arena.duos().join(player);
 			TeamSelector.give(player, arena);
 		}
+
+		ArenaUtils.refreshTab(arena);
 
 		arena.getScoreboardManager().refresh();
 		chatManager.broadcastAction(arena, user, ActionType.JOIN);

@@ -26,8 +26,6 @@ import me.despical.oitc.arena.managers.Sidebar;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.NameTagVisibility;
-import org.bukkit.scoreboard.Scoreboard;
-import org.bukkit.scoreboard.Team;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -88,10 +86,49 @@ public class ArenaUtils {
 
 	private final static boolean hide = plugin.getOption(ConfigPreferences.Option.HIDE_PLAYERS);
 	private final static boolean nameTagsHidden = plugin.getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN);
-	private static final Map<UUID, Scoreboard> nametagBoards = new HashMap<UUID, Scoreboard>();
+	private static final Map<UUID, Sidebar> plainTabs = new HashMap<UUID, Sidebar>();
 
 	public static boolean shouldHide() {
 		return hide;
+	}
+
+	public static void refreshTab(Arena arena) {
+		if (arena == null) {
+			return;
+		}
+
+		for (Player player : arena.getPlayers()) {
+			updateNameTagsVisibility(player);
+		}
+	}
+
+	/**
+	 * Drop this player's tab entry from every arena board and forget a plain board created for them.
+	 */
+	public static void releaseTab(Player subject) {
+		if (subject == null) {
+			return;
+		}
+
+		plainTabs.remove(subject.getUniqueId());
+
+		for (Player viewer : plugin.getServer().getOnlinePlayers()) {
+			if (viewer.equals(subject)) {
+				continue;
+			}
+
+			Arena arena = plugin.getArenaRegistry().getArena(viewer);
+
+			if (arena == null || !arena.getPlayers().contains(viewer)) {
+				continue;
+			}
+
+			Sidebar sidebar = existingBoard(viewer, arena);
+
+			if (sidebar != null) {
+				sidebar.clearTag(subject);
+			}
+		}
 	}
 
 	public static void updateNameTagsVisibility(Player subject) {
@@ -99,84 +136,105 @@ public class ArenaUtils {
 			return;
 		}
 
+		Arena subjectArena = plugin.getArenaRegistry().getArena(subject);
+
+		if (subjectArena != null && TabFormat.enabled(plugin)) {
+			String list = subject.getPlayerListName();
+
+			if (list != null && !list.equals(subject.getName())) {
+				subject.setPlayerListName(null);
+			}
+		}
+
 		for (Player viewer : plugin.getServer().getOnlinePlayers()) {
 			Arena arena = plugin.getArenaRegistry().getArena(viewer);
 
-			if (arena == null) {
+			if (arena == null || !arena.getPlayers().contains(viewer)) {
 				continue;
 			}
 
-			Sidebar sidebar = arena.getScoreboardManager().sidebar(viewer);
+			Sidebar sidebar = viewerBoard(viewer, arena);
 
-			if (arena.getMode() == ArenaMode.DUOS) {
-				if (sidebar == null) {
-					continue;
+			if (sidebar == null) {
+				continue;
+			}
+
+			boolean playing = arena.getPlayers().contains(subject);
+
+			if (!playing) {
+				sidebar.clearTag(subject);
+				continue;
+			}
+
+			boolean duos = arena.getMode() == ArenaMode.DUOS;
+			ArenaTeam team = duos ? arena.duos().team(subject) : null;
+
+			if (!TabFormat.enabled(plugin)) {
+				if (duos) {
+					if (team == null) {
+						sidebar.clearTag(subject);
+					} else {
+						sidebar.tag(subject, team.color().chat());
+					}
+				} else if (nameTagsHidden) {
+					sidebar.hideNametag(subject, arena.getArenaState() == ArenaState.IN_GAME);
 				}
 
-				ArenaTeam team = arena.getPlayers().contains(subject) ? arena.duos().team(subject) : null;
-
-				if (team == null) {
-					sidebar.clearTag(subject);
-					sidebar.hideNametag(subject, false);
-				} else {
-					sidebar.tag(subject, team.color().chat());
-				}
-
 				continue;
 			}
 
-			if (!nameTagsHidden) {
+			boolean hideTag = !duos && nameTagsHidden && arena.getArenaState() == ArenaState.IN_GAME;
+			String prefix = TabFormat.prefix(plugin, arena.getMode(), subject, team);
+			String suffix = TabFormat.suffix(plugin, arena.getMode(), subject, team);
+
+			if (duos && team == null && prefix.isEmpty() && suffix.isEmpty()) {
+				sidebar.clearTag(subject);
 				continue;
 			}
 
-			boolean hideTag = arena.getArenaState() == ArenaState.IN_GAME;
-
-			if (sidebar != null) {
-				sidebar.hideNametag(subject, hideTag);
-			} else {
-				hideOnBoard(viewer, subject, hideTag);
+			if (!duos && !hideTag && prefix.isEmpty() && suffix.isEmpty()) {
+				sidebar.clearTag(subject);
+				continue;
 			}
+
+			NameTagVisibility visibility = hideTag ? NameTagVisibility.NEVER : NameTagVisibility.ALWAYS;
+			sidebar.formatEntry(subject, prefix, suffix, visibility);
 		}
 	}
 
-	/**
-	 * Nametag hiding when this viewer has no OITC sidebar. The board is assigned once.
-	 * Later updates only add or remove the entry, which is what was flickering the sidebar.
-	 */
-	private static void hideOnBoard(Player viewer, Player subject, boolean hideTag) {
-		Scoreboard main = plugin.getServer().getScoreboardManager().getMainScoreboard();
-		Scoreboard current = viewer.getScoreboard();
-		Scoreboard board = current;
+	private static Sidebar existingBoard(Player viewer, Arena arena) {
+		Sidebar sidebar = arena.getScoreboardManager().sidebar(viewer);
+		return sidebar != null ? sidebar : plainTabs.get(viewer.getUniqueId());
+	}
 
-		if (board == null || board == main) {
-			board = nametagBoards.get(viewer.getUniqueId());
+	private static Sidebar viewerBoard(Player viewer, Arena arena) {
+		Sidebar sidebar = arena.getScoreboardManager().sidebar(viewer);
 
-			if (board == null) {
-				board = plugin.getServer().getScoreboardManager().getNewScoreboard();
-				nametagBoards.put(viewer.getUniqueId(), board);
-			}
+		if (sidebar != null) {
+			return sidebar;
 		}
 
-		Team team = board.getTeam("OITCHide");
-
-		if (team == null) {
-			team = board.registerNewTeam("OITCHide");
-			team.setCanSeeFriendlyInvisibles(false);
-			team.setNameTagVisibility(NameTagVisibility.NEVER);
+		if (plugin.getOption(ConfigPreferences.Option.SCOREBOARD_ENABLED)) {
+			return null;
 		}
 
-		String name = subject.getName();
+		Sidebar plain = plainTabs.get(viewer.getUniqueId());
 
-		if (hideTag) {
-			if (!team.hasEntry(name)) {
-				team.addEntry(name);
-			}
-		} else if (team.hasEntry(name)) {
-			team.removeEntry(name);
+		if (plain != null && viewer.getScoreboard() != plain.getBoard()) {
+			plainTabs.remove(viewer.getUniqueId());
+			plain = null;
 		}
 
-		if (viewer.getScoreboard() != board) {
-			viewer.setScoreboard(board);
+		if (plain != null) {
+			return plain;
 		}
+
+		if (arena.getArenaState() == ArenaState.ENDING || arena.getArenaState() == ArenaState.RESTARTING) {
+			return null;
+		}
+
+		plain = new Sidebar(viewer, false);
+		plainTabs.put(viewer.getUniqueId(), plain);
+		return plain;
 	}
 }
