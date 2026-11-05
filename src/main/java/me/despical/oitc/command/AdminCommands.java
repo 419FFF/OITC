@@ -12,6 +12,7 @@ import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaManager;
 import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
+import me.despical.oitc.arena.duos.ArenaTeam;
 import me.despical.oitc.menu.setup.ArenaEditorMenu;
 import me.despical.oitc.user.User;
 import net.md_5.bungee.api.ChatColor;
@@ -26,8 +27,12 @@ import org.bukkit.util.StringUtil;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -267,6 +272,148 @@ public class AdminCommands extends AbstractCommandHandler {
 	}
 
 	@Command(
+		name = "oitc.games",
+		permission = "oitc.admin.games",
+		desc = "List running games and the players in them",
+		usage = "/oitc games"
+	)
+	public void gamesCommand(CommandArguments arguments) {
+		List<Arena> arenas = new ArrayList<Arena>();
+
+		for (Arena arena : arenaRegistry.getArenas()) {
+			if (arena == null) {
+				continue;
+			}
+
+			boolean live = arena.isArenaState(ArenaState.STARTING, ArenaState.IN_GAME, ArenaState.ENDING);
+			boolean queued = arena.getArenaState() == ArenaState.WAITING_FOR_PLAYERS && !arena.getPlayers().isEmpty();
+
+			if (live || queued) {
+				arenas.add(arena);
+			}
+		}
+
+		CommandSender sender = arguments.getSender();
+
+		if (arenas.isEmpty()) {
+			sender.sendMessage(chatManager.prefixedRawMessage("&cNo games are running."));
+			return;
+		}
+
+		arenas.sort(Comparator.comparingInt(AdminCommands::gamesOrder).thenComparing(Arena::getId, String.CASE_INSENSITIVE_ORDER));
+		sender.sendMessage(chatManager.prefixedRawMessage("&3Running games &b(" + arenas.size() + "&3):"));
+
+		for (Arena arena : arenas) {
+			List<Player> players = new ArrayList<Player>(arena.getPlayers());
+			players.sort(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
+
+			String map = arena.getMapName();
+			String mapLabel = map != null && !map.isEmpty() && !map.equals(arena.getId()) ? " &8(&7" + map + "&8)" : "";
+			String count = players.size() + (players.size() == 1 ? " player" : " players");
+
+			sender.sendMessage(chatManager.coloredRawMessage("&b" + arena.getId() + mapLabel + " &8• &7" + arena.getMode().getDisplayName() + " &8• " + gamesState(arena.getArenaState()) + " &8• &7" + count));
+
+			if (players.isEmpty()) {
+				sender.sendMessage(chatManager.coloredRawMessage("&7  No players."));
+				continue;
+			}
+
+			if (arena.getMode() == ArenaMode.DUOS) {
+				Set<UUID> shown = new HashSet<UUID>();
+
+				for (ArenaTeam team : arena.duos().teams()) {
+					List<Player> members = new ArrayList<Player>();
+
+					for (Player member : team.online()) {
+						if (players.contains(member)) {
+							members.add(member);
+						}
+					}
+
+					if (members.isEmpty()) {
+						continue;
+					}
+
+					members.sort(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
+
+					for (Player member : members) {
+						shown.add(member.getUniqueId());
+					}
+
+					sender.sendMessage(chatManager.coloredRawMessage("&7  " + team.color().code() + team.color().getName() + "&7: " + joinPlayers(members)));
+				}
+
+				List<Player> loose = new ArrayList<Player>();
+
+				for (Player player : players) {
+					if (!shown.contains(player.getUniqueId())) {
+						loose.add(player);
+					}
+				}
+
+				if (!loose.isEmpty()) {
+					sender.sendMessage(chatManager.coloredRawMessage("&7  Unassigned: " + joinPlayers(loose)));
+				}
+
+				continue;
+			}
+
+			sender.sendMessage(chatManager.coloredRawMessage("&7  " + joinPlayers(players)));
+		}
+	}
+
+	private static int gamesOrder(Arena arena) {
+		switch (arena.getArenaState()) {
+			case IN_GAME:
+				return 0;
+			case STARTING:
+				return 1;
+			case WAITING_FOR_PLAYERS:
+				return 2;
+			case ENDING:
+				return 3;
+			default:
+				return 4;
+		}
+	}
+
+	private static String gamesState(ArenaState state) {
+		switch (state) {
+			case IN_GAME:
+				return "&aPlaying";
+			case STARTING:
+				return "&eStarting";
+			case WAITING_FOR_PLAYERS:
+				return "&7Waiting";
+			case ENDING:
+				return "&cEnding";
+			default:
+				return "&7" + state.getDefaultName();
+		}
+	}
+
+	private static String joinPlayers(List<Player> players) {
+		StringBuilder line = new StringBuilder();
+
+		for (int i = 0; i < players.size(); i++) {
+			if (i > 0) {
+				line.append("&7, ");
+			}
+
+			Player player = players.get(i);
+			User user = plugin.getUserManager().getUser(player);
+
+			if (user.isSpectator()) {
+				line.append("&7").append(player.getName()).append(" &8(spec)");
+			} else {
+				line.append("&f").append(player.getName());
+			}
+		}
+
+		return line.toString();
+	}
+
+	@Command(
 		name = "oitc.forcestart",
 		permission = "oitc.admin.forcestart",
 		desc = "Forces arena to start without waiting time",
@@ -414,7 +561,13 @@ public class AdminCommands extends AbstractCommandHandler {
 		final String args[] = arguments.getArguments(), arg = args[0];
 
 		if (args.length == 1) {
-			return StringUtil.copyPartialMatches(arg, arguments.hasPermission("oitc.admin") ? commands : Arrays.asList("top", "stats", "join", "leave", "randomjoin", "arenas", "gui"), completions);
+			List<String> options = arguments.hasPermission("oitc.admin") ? commands : new ArrayList<String>(Arrays.asList("top", "stats", "join", "leave", "randomjoin", "arenas", "gui"));
+
+			if (!arguments.hasPermission("oitc.admin") && arguments.hasPermission("oitc.admin.games")) {
+				options.add("games");
+			}
+
+			return StringUtil.copyPartialMatches(arg, options, completions);
 		}
 
 		if (args.length == 2) {

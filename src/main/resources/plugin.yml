@@ -22,6 +22,7 @@ permissions:
       oitc.admin.delete: true
       oitc.admin.rename: true
       oitc.admin.list: true
+      oitc.admin.games: true
       oitc.admin.stop: true
       oitc.admin.forcestart: true
       oitc.admin.setlobby: true
