@@ -209,6 +209,93 @@ public class ArenaManager {
 		plugin.getSignManager().updateSigns();
 	}
 
+	/**
+	 * Follow a player who is in a live match. {@code /oitc leave} drops this and returns to the lobby spawn.
+	 */
+	public static void spectate(Player watcher, Player target) {
+		if (watcher.equals(target)) {
+			watcher.sendMessage(chatManager.prefixedRawMessage("&cYou can't spectate yourself."));
+			return;
+		}
+
+		Arena arena = plugin.getArenaRegistry().getArena(target);
+
+		if (arena == null || !arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
+			watcher.sendMessage(chatManager.prefixedRawMessage("&c" + target.getName() + " &cisn't in a match."));
+			return;
+		}
+
+		if (plugin.getUserManager().getUser(target).isSpectator()) {
+			watcher.sendMessage(chatManager.prefixedRawMessage("&c" + target.getName() + " &cis spectating, not playing."));
+			return;
+		}
+
+		User user = plugin.getUserManager().getUser(watcher);
+		Arena current = plugin.getArenaRegistry().getArena(watcher);
+
+		if (current != null && current != arena && !user.isSpectator()) {
+			watcher.sendMessage(chatManager.prefixedRawMessage("&cLeave your game before spectating."));
+			return;
+		}
+
+		if (current != null && current != arena) {
+			leaveAttempt(watcher, current);
+		}
+
+		if (plugin.getArenaRegistry().getArena(watcher) != arena) {
+			enterSpectator(watcher, arena);
+		}
+
+		watcher.setGameMode(GameMode.SPECTATOR);
+		watcher.teleport(target);
+		watcher.setSpectatorTarget(target);
+		watcher.sendMessage(chatManager.prefixedRawMessage("&aSpectating &e" + target.getName() + "&a. &7/oitc leave &asends you back to spawn."));
+	}
+
+	private static void enterSpectator(Player player, Arena arena) {
+		User user = plugin.getUserManager().getUser(player);
+
+		if (plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
+			InventorySerializer.saveInventoryToFile(plugin, player);
+		}
+
+		user.cacheScoreboard();
+		arena.addPlayer(player);
+		arena.getScoreboardManager().createScoreboard(player);
+
+		player.setLevel(0);
+		player.setExp(0);
+		player.setFoodLevel(20);
+		player.getInventory().clear();
+		player.getInventory().setHeldItemSlot(0);
+		player.getInventory().setArmorContents(null);
+		player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+
+		ArenaUtils.hidePlayersOutsideTheGame(player, arena);
+
+		user.setSpectator(true);
+		user.addGameItems("leave-item", "settings-item");
+		user.resetStats();
+		user.heal();
+		player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false));
+
+		ArenaUtils.hidePlayer(player, arena);
+		arena.getScoreboardManager().refresh();
+		ArenaUtils.refreshTab(arena);
+
+		if (!ArenaUtils.shouldHide()) {
+			return;
+		}
+
+		for (Player other : arena.getPlayers()) {
+			if (plugin.getUserManager().getUser(other).isSpectator()) {
+				PlayerUtils.hidePlayer(player, other, plugin);
+			} else {
+				PlayerUtils.showPlayer(player, other, plugin);
+			}
+		}
+	}
+
 	public static void leaveAttempt(Player player, Arena arena) {
 		leaveAttempt(player, arena, false);
 	}
@@ -262,6 +349,7 @@ public class ArenaManager {
 		player.setFlySpeed(0.1f);
 		player.setWalkSpeed(0.2f);
 		player.setFireTicks(0);
+		player.setSpectatorTarget(null);
 		player.setGameMode(GameMode.SURVIVAL);
 		player.getInventory().setHeldItemSlot(4); // change slot to not trigger something else
 

@@ -117,16 +117,66 @@ public class PlayerCommands extends AbstractCommandHandler {
 	}
 
 	@Command(
+		name = "oitc.spectate",
+		permission = "oitc.admin.spectate",
+		desc = "Spectate a player who is in a match",
+		usage = "/oitc spectate <player>",
+		senderType = Command.SenderType.PLAYER
+	)
+	public void spectateCommand(CommandArguments arguments) {
+		Player player = arguments.getSender();
+
+		if (arguments.isArgumentsEmpty()) {
+			player.sendMessage(chatManager.prefixedRawMessage("&cUsage: &e/oitc spectate <player>"));
+			return;
+		}
+
+		Optional<Player> target = arguments.getPlayer(0);
+
+		if (!target.isPresent()) {
+			player.sendMessage(chatManager.prefixedRawMessage("&cCan't find that player."));
+			return;
+		}
+
+		ArenaManager.spectate(player, target.get());
+	}
+
+	@Command(
+		name = "oitc.howto",
+		desc = "Explains how a match works",
+		usage = "/oitc howto",
+		senderType = Command.SenderType.PLAYER
+	)
+	public void howToCommand(CommandArguments arguments) {
+		Player player = arguments.getSender();
+		String[] lines = {
+			"&8&m------------------------------",
+			"&6&lHow to Play",
+			"&7You spawn with a &fbow &7and a &fsword&7.",
+			"&7You have &eone arrow&7. A hit with it &cinstantly kills&7.",
+			"&7Otherwise, use your &fsword &7to get the kill.",
+			"&7A sword kill &agives you another arrow&7.",
+			"&8&m------------------------------"
+		};
+
+		for (String line : lines) {
+			player.sendMessage(chatManager.coloredRawMessage(line));
+		}
+	}
+
+	@Command(
 		name = "oitc.leave",
 		usage = "/oitc leave",
 		senderType = Command.SenderType.PLAYER
 	)
 	public void leaveCommand(CommandArguments arguments) {
-		if (plugin.getOption(ConfigPreferences.Option.DISABLE_LEAVE_COMMAND)) {
+		Player player = arguments.getSender();
+		boolean spectating = plugin.getUserManager().getUser(player).isSpectator();
+
+		if (plugin.getOption(ConfigPreferences.Option.DISABLE_LEAVE_COMMAND) && !spectating) {
 			return;
 		}
 
-		Player player = arguments.getSender();
 		Arena arena = plugin.getArenaRegistry().getArena(player);
 
 		if (arena == null) {

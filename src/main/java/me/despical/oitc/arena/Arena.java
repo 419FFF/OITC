@@ -501,6 +501,7 @@ public class Arena extends BukkitRunnable {
 					}
 
 					player.setPlayerListName(null);
+					player.setSpectatorTarget(null);
 					player.setGameMode(GameMode.SURVIVAL);
 					player.setFlySpeed(.1f);
 					player.setWalkSpeed(.2f);
