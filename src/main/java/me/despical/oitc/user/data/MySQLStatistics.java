@@ -34,7 +34,7 @@ import java.sql.Statement;
  * <p>
  * Created at 02.07.2020
  */
-public non-sealed class MySQLStatistics extends AbstractDatabase {
+public class MySQLStatistics extends AbstractDatabase {
 
 	private final String tableName;
 	private final MysqlDatabase database;
@@ -46,17 +46,17 @@ public non-sealed class MySQLStatistics extends AbstractDatabase {
 		plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
 			try (Connection connection = database.getConnection()) {
 				Statement statement = connection.createStatement();
-				statement.executeUpdate("""
-					CREATE TABLE IF NOT EXISTS %s (
-					`UUID` char(36) NOT NULL PRIMARY KEY,
-					`name` varchar(32) NOT NULL,
-					`kills` int(11) NOT NULL DEFAULT 0,
-					`deaths` int(11) NOT NULL DEFAULT 0,
-					`highestscore` int(11) NOT NULL DEFAULT 0,
-					`gamesplayed` int(11) NOT NULL DEFAULT 0,
-					`wins` int(11) NOT NULL DEFAULT 0,
-					`loses` int(11) NOT NULL DEFAULT 0);
-					""");
+				statement.executeUpdate(String.format(
+					"CREATE TABLE IF NOT EXISTS %s ("
+						+ "`UUID` char(36) NOT NULL PRIMARY KEY,"
+						+ "`name` varchar(32) NOT NULL,"
+						+ "`kills` int(11) NOT NULL DEFAULT 0,"
+						+ "`deaths` int(11) NOT NULL DEFAULT 0,"
+						+ "`highestscore` int(11) NOT NULL DEFAULT 0,"
+						+ "`gamesplayed` int(11) NOT NULL DEFAULT 0,"
+						+ "`wins` int(11) NOT NULL DEFAULT 0,"
+						+ "`loses` int(11) NOT NULL DEFAULT 0);",
+					tableName));
 			} catch (SQLException exception) {
 				exception.printStackTrace();
 			}

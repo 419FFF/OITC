@@ -70,20 +70,30 @@ public class PlaceholderManager extends PlaceholderExpansion {
 
 		User user = plugin.getUserManager().getUser(player);
 
-		return switch (id.toLowerCase()) {
-			case "online_players" ->
-				Long.toString(plugin.getArenaRegistry().getArenas().stream().map(arena -> arena.getPlayers().size()).count());
-			case "kills" -> KILLS.from(user);
-			case "deaths" -> DEATHS.from(user);
-			case "games_played" -> GAMES_PLAYED.from(user);
-			case "highest_score" -> HIGHEST_SCORE.from(user);
-			case "wins" -> WINS.from(user);
-			case "loses" -> LOSES.from(user);
-			case "local_kills" -> LOCAL_KILLS.from(user);
-			case "local_deaths" -> LOCAL_DEATHS.from(user);
-			case "local_kill_streak" -> LOCAL_KILL_STREAK.from(user);
-			default -> handleArenaPlaceholderRequest(id);
-		};
+		switch (id.toLowerCase()) {
+			case "online_players":
+				return Long.toString(plugin.getArenaRegistry().getArenas().stream().map(arena -> arena.getPlayers().size()).count());
+			case "kills":
+				return KILLS.from(user);
+			case "deaths":
+				return DEATHS.from(user);
+			case "games_played":
+				return GAMES_PLAYED.from(user);
+			case "highest_score":
+				return HIGHEST_SCORE.from(user);
+			case "wins":
+				return WINS.from(user);
+			case "loses":
+				return LOSES.from(user);
+			case "local_kills":
+				return LOCAL_KILLS.from(user);
+			case "local_deaths":
+				return LOCAL_DEATHS.from(user);
+			case "local_kill_streak":
+				return LOCAL_KILL_STREAK.from(user);
+			default:
+				return handleArenaPlaceholderRequest(id);
+		}
 	}
 
 	private String handleArenaPlaceholderRequest(String id) {
@@ -92,18 +102,29 @@ public class PlaceholderManager extends PlaceholderExpansion {
 
 		if (arena == null) return null;
 
-		return switch (data[1].toLowerCase()) {
-			case "id" -> arena.getId();
-			case "timer" -> Integer.toString(arena.getTimer());
-			case "timer_pretty" -> StringFormatUtils.formatIntoMMSS(arena.getTimer());
-			case "players" -> Integer.toString(arena.getPlayers().size());
-			case "players_left" -> Integer.toString(arena.getPlayersLeft().size());
-			case "max_players" -> Integer.toString(arena.getMaximumPlayers());
-			case "min_players" -> Integer.toString(arena.getMinimumPlayers());
-			case "state" -> arena.getArenaState().name();
-			case "state_pretty" -> arena.getArenaState().getFormattedName();
-			case "map_name" -> arena.getMapName();
-			default -> null;
-		};
+		switch (data[1].toLowerCase()) {
+			case "id":
+				return arena.getId();
+			case "timer":
+				return Integer.toString(arena.getTimer());
+			case "timer_pretty":
+				return StringFormatUtils.formatIntoMMSS(arena.getTimer());
+			case "players":
+				return Integer.toString(arena.getPlayers().size());
+			case "players_left":
+				return Integer.toString(arena.getPlayersLeft().size());
+			case "max_players":
+				return Integer.toString(arena.getMaximumPlayers());
+			case "min_players":
+				return Integer.toString(arena.getMinimumPlayers());
+			case "state":
+				return arena.getArenaState().name();
+			case "state_pretty":
+				return arena.getArenaState().getFormattedName();
+			case "map_name":
+				return arena.getMapName();
+			default:
+				return null;
+		}
 	}
 }

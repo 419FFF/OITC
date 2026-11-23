@@ -72,6 +72,11 @@ public class ArenaManager {
 			return;
 		}
 
+		if (SpectateManager.isSpectating(player)) {
+			player.sendMessage(SpectateManager.text("commands.spectate.leave_first", "&cLeave spectator mode with /oitc leave before joining a match."));
+			return;
+		}
+
 		User user = plugin.getUserManager().getUser(player);
 
 		if (!plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
@@ -154,7 +159,7 @@ public class ArenaManager {
 
 			player.sendMessage(chatManager.prefixedMessage("In-Game.You-Are-Spectator"));
 			player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
-			player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false, false));
+			player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false));
 			player.setAllowFlight(true);
 			player.setFlying(true);
 
@@ -205,6 +210,10 @@ public class ArenaManager {
 		plugin.getUserManager().saveAllStatistic(user);
 
 		arena.removePlayer(player);
+
+		if (arena.getPlayers().isEmpty()) {
+			SpectateManager.leaveArena(arena);
+		}
 
 		if (arena.getArenaState() == ArenaState.IN_GAME && !user.isSpectator()) {
 			if (arena.getPlayersLeft().size() == 1) {

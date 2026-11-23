@@ -334,10 +334,26 @@ public class AdminCommands extends AbstractCommandHandler {
 		final String args[] = arguments.getArguments(), arg = args[0];
 
 		if (args.length == 1) {
-			return StringUtil.copyPartialMatches(arg, arguments.hasPermission("oitc.admin") ? commands : Arrays.asList("top", "stats", "join", "leave", "randomjoin"), completions);
+			if (arguments.hasPermission("oitc.admin")) {
+				return StringUtil.copyPartialMatches(arg, commands, completions);
+			}
+
+			List<String> available = new ArrayList<>(Arrays.asList("top", "stats", "join", "leave", "randomjoin"));
+
+			if (arguments.hasPermission("oitc.spectate")) {
+				available.add("spectate");
+			}
+
+			return StringUtil.copyPartialMatches(arg, available, completions);
 		}
 
 		if (args.length == 2) {
+			if (arg.equalsIgnoreCase("spectate") && arguments.hasPermission("oitc.spectate")) {
+				List<String> names = plugin.getServer().getOnlinePlayers().stream().filter(arenaRegistry::isInArena).map(Player::getName).collect(Collectors.toList());
+
+				return StringUtil.copyPartialMatches(args[1], names, completions);
+			}
+
 			if (arg.equalsIgnoreCase("top")) {
 				return StringUtil.copyPartialMatches(args[1], Arrays.asList("kills", "deaths", "games_played", "highest_score", "loses", "wins"), completions);
 			}

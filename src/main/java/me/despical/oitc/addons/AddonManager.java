@@ -2,7 +2,6 @@ package me.despical.oitc.addons;
 
 import me.despical.commons.configuration.ConfigUtils;
 import me.despical.oitc.Main;
-import me.despical.oitc.addons.oraxen.OraxenAddon;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.util.HashSet;
@@ -22,12 +21,6 @@ public class AddonManager {
 	public AddonManager(Main plugin) {
 		this.plugin = plugin;
 		this.addons = new HashSet<>();
-
-		this.registerAddons();
-	}
-
-	private void registerAddons() {
-		if (isEnabled("Oraxen")) this.addons.add(new OraxenAddon(plugin));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -38,6 +31,10 @@ public class AddonManager {
 	public boolean isEnabled(String name) {
 		final FileConfiguration config = ConfigUtils.getConfig(plugin, "addons");
 		return plugin.getServer().getPluginManager().isPluginEnabled(name) && config.getBoolean(String.format("%s.Enabled", name));
+	}
+
+	public void register(Addon<?> addon) {
+		this.addons.add(addon);
 	}
 
 	public void reload() {

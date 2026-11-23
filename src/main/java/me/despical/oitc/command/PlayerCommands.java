@@ -8,6 +8,7 @@ import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaManager;
 import me.despical.oitc.arena.ArenaState;
+import me.despical.oitc.arena.SpectateManager;
 import me.despical.oitc.user.User;
 import me.despical.oitc.user.data.MySQLStatistics;
 import org.bukkit.command.CommandSender;
@@ -19,6 +20,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 
 import static me.despical.oitc.api.StatsStorage.StatisticType.*;
 
@@ -65,7 +67,7 @@ public class PlayerCommands extends AbstractCommandHandler {
 			.filter(arena -> arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING))
 			.filter(arena -> arena.getPlayers().size() < arena.getMaximumPlayers())
 			.sorted(Comparator.comparing(arena -> arena.getPlayers().size()))
-			.toList();
+			.collect(Collectors.toList());
 		Player player = arguments.getSender();
 
 		if (!arenas.isEmpty()) {
@@ -85,11 +87,17 @@ public class PlayerCommands extends AbstractCommandHandler {
 		senderType = Command.SenderType.PLAYER
 	)
 	public void leaveCommand(CommandArguments arguments) {
+		Player player = arguments.getSender();
+
+		if (SpectateManager.isSpectating(player)) {
+			SpectateManager.leave(player);
+			return;
+		}
+
 		if (plugin.getOption(ConfigPreferences.Option.DISABLE_LEAVE_COMMAND)) {
 			return;
 		}
 
-		Player player = arguments.getSender();
 		Arena arena = plugin.getArenaRegistry().getArena(player);
 
 		if (arena == null) {
@@ -103,6 +111,50 @@ public class PlayerCommands extends AbstractCommandHandler {
 		}
 
 		ArenaManager.leaveAttempt(player, arena);
+	}
+
+	@Command(
+		name = "oitc.spectate",
+		usage = "/oitc spectate <player>",
+		desc = "Spectate a player who is in a match.",
+		permission = "oitc.spectate",
+		senderType = Command.SenderType.PLAYER
+	)
+	public void spectateCommand(CommandArguments arguments) {
+		Player player = arguments.getSender();
+
+		if (arguments.isArgumentsEmpty()) {
+			player.sendMessage(chatManager.prefixedMessage("commands.correct_usage").replace("%usage%", "/oitc spectate <player>"));
+			return;
+		}
+
+		if (plugin.getArenaRegistry().isInArena(player)) {
+			player.sendMessage(SpectateManager.text("commands.spectate.in_match", "&cYou can't spectate while you are in a match. Leave with /oitc leave first."));
+			return;
+		}
+
+		Optional<Player> targetOptional = arguments.getPlayer(0);
+
+		if (!targetOptional.isPresent()) {
+			player.sendMessage(chatManager.prefixedMessage("commands.admin-commands.player-not-found"));
+			return;
+		}
+
+		Player target = targetOptional.get();
+
+		if (player.equals(target)) {
+			player.sendMessage(SpectateManager.text("commands.spectate.self", "&cYou can't spectate yourself."));
+			return;
+		}
+
+		Arena arena = plugin.getArenaRegistry().getArena(target);
+
+		if (arena == null || arena.isArenaState(ArenaState.RESTARTING, ArenaState.INACTIVE)) {
+			player.sendMessage(SpectateManager.text("commands.spectate.not_in_match", "&c%player% is not in a match.").replace("%player%", target.getName()));
+			return;
+		}
+
+		SpectateManager.spectate(player, target, arena);
 	}
 
 	@Command(
@@ -190,7 +242,8 @@ public class PlayerCommands extends AbstractCommandHandler {
 			} catch (NullPointerException ex) {
 				UUID current = (UUID) stats.keySet().toArray()[stats.keySet().toArray().length - 1];
 
-				if (plugin.getUserManager().getDatabase() instanceof MySQLStatistics mySQLManager) {
+				if (plugin.getUserManager().getDatabase() instanceof MySQLStatistics) {
+					MySQLStatistics mySQLManager = (MySQLStatistics) plugin.getUserManager().getDatabase();
 					try (Connection connection = mySQLManager.getDatabase().getConnection()) {
 						Statement statement = connection.createStatement();
 						ResultSet set = statement.executeQuery("SELECT name FROM " + ((MySQLStatistics) plugin.getUserManager().getDatabase()).getTableName() + " WHERE UUID='" + current.toString() + "'");

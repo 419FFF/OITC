@@ -2,12 +2,10 @@ name: OITC
 main: me.despical.oitc.Main
 author: Despical
 version: ${project.version}
-api-version: 1.13
 softdepend:
   - PlaceholderAPI
   - Multiverse-Core
   - ProtocolLib
-  - Oraxen
 
 permissions:
   oitc.admin.*:
@@ -25,3 +23,7 @@ permissions:
       oitc.admin.addsign: true
       oitc.admin.sign.create: true
       oitc.admin.sign.break: true
+      oitc.spectate: true
+  oitc.spectate:
+    description: Spectate a player in a match without joining it
+    default: false

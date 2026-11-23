@@ -28,7 +28,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * <p>
  * Created at 02.07.2020
  */
-public sealed abstract class AbstractDatabase permits MySQLStatistics, FlatFileStatistics {
+public abstract class AbstractDatabase {
 
 	protected static final Main plugin = JavaPlugin.getPlugin(Main.class);
 

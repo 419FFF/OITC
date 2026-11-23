@@ -20,7 +20,6 @@ package me.despical.oitc.user;
 
 import me.despical.commons.compat.Titles;
 import me.despical.commons.miscellaneous.AttributeUtils;
-import me.despical.commons.reflection.XReflection;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
 import me.despical.oitc.api.StatsStorage;
@@ -30,7 +29,6 @@ import me.despical.oitc.handlers.items.GameItem;
 import me.despical.oitc.handlers.rewards.Reward;
 import me.despical.oitc.menu.Page;
 import org.bukkit.Location;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Scoreboard;
@@ -55,7 +53,6 @@ public class User {
 
 	private Page pinnedPage;
 	private boolean spectator;
-	private double attackCooldown;
 	private Scoreboard cachedScoreboard;
 
 	User(Player player) {
@@ -154,34 +151,11 @@ public class User {
 		Titles.sendTitle(this.getPlayer(), 10, 40, 10, title, subTitle);
 	}
 
+	// Spigot 1.8.8 has no attack cooldown attribute.
 	public void updateAttackCooldown() {
-		if (!XReflection.supports(9)) return;
-
-		Player player = this.getPlayer();
-
-		if (player == null) return;
-
-		Optional.ofNullable(player.getAttribute(Attribute.GENERIC_ATTACK_SPEED)).ifPresent(attribute -> {
-			this.attackCooldown = attribute.getBaseValue();
-
-			attribute.setBaseValue(plugin.getConfig().getDouble("Hit-Cooldown-Delay", 20));
-		});
 	}
 
 	public void resetAttackCooldown() {
-		if (!XReflection.supports(9)) return;
-
-		Player player = this.getPlayer();
-
-		if (player == null) return;
-
-		Optional.ofNullable(player.getAttribute(Attribute.GENERIC_ATTACK_SPEED)).ifPresent(attribute -> {
-			if (attackCooldown == 0) {
-				attackCooldown = attribute.getDefaultValue();
-			}
-
-			attribute.setBaseValue(attackCooldown);
-		});
 	}
 
 	public void setPinnedPage(final Page pinnedPage) {

@@ -45,7 +45,8 @@ public class StatsStorage {
 	private static final Main plugin = JavaPlugin.getPlugin(Main.class);
 
 	public static Map<UUID, Integer> getStats(StatisticType stat) {
-		if (plugin.getUserManager().getDatabase() instanceof MySQLStatistics mySQLManager) {
+		if (plugin.getUserManager().getDatabase() instanceof MySQLStatistics) {
+			MySQLStatistics mySQLManager = (MySQLStatistics) plugin.getUserManager().getDatabase();
 			try (Connection connection = mySQLManager.getDatabase().getConnection()) {
 				Statement statement = connection.createStatement();
 				ResultSet set = statement.executeQuery("SELECT UUID, " + stat.name + " FROM " + mySQLManager.getTableName() + " ORDER BY " + stat.name);

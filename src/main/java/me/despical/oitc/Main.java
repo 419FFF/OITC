@@ -28,6 +28,7 @@ import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaRegistry;
 import me.despical.oitc.arena.ArenaUtils;
+import me.despical.oitc.arena.SpectateManager;
 import me.despical.oitc.command.AdminCommands;
 import me.despical.oitc.command.PlayerCommands;
 import me.despical.oitc.events.EventListener;
@@ -41,9 +42,11 @@ import me.despical.oitc.handlers.rewards.RewardsFactory;
 import me.despical.oitc.handlers.sign.SignManager;
 import me.despical.oitc.user.User;
 import me.despical.oitc.user.UserManager;
+import me.despical.oitc.user.data.AbstractDatabase;
 import me.despical.oitc.user.data.MySQLStatistics;
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SimplePie;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
@@ -72,6 +75,12 @@ public class Main extends JavaPlugin {
 
 	@Override
 	public void onEnable() {
+		if (!supportedServer()) {
+			getLogger().severe("OITC requires Spigot 1.8. Detected Bukkit version " + Bukkit.getBukkitVersion() + ".");
+			getServer().getPluginManager().disablePlugin(this);
+			return;
+		}
+
 		initializeClasses();
 		checkUpdate();
 
@@ -79,8 +88,27 @@ public class Main extends JavaPlugin {
 		getLogger().info("Join our Discord server: https://discord.gg/uXVU8jmtpU");
 	}
 
+	private boolean supportedServer() {
+		String version = Bukkit.getBukkitVersion();
+		if (!(version.startsWith("1.8.8") || version.startsWith("1.8.9"))) {
+			return false;
+		}
+
+		try {
+			Class.forName("org.bukkit.entity.Player$Spigot");
+			return true;
+		} catch (ClassNotFoundException exception) {
+			return false;
+		}
+	}
+
 	@Override
 	public void onDisable() {
+		if (arenaRegistry == null) {
+			return;
+		}
+
+		SpectateManager.leaveAll();
 		saveAllUserStatistics();
 		
 		for (Arena arena : arenaRegistry.getArenas()) {
@@ -115,6 +143,7 @@ public class Main extends JavaPlugin {
 		configPreferences = new ConfigPreferences(this);
 		chatManager = new ChatManager(this);
 		addonManager = new AddonManager(this);
+		addonManager.register(new me.despical.oitc.addons.OitcAchievements(this));
 		languageManager = new LanguageManager(this);
 		userManager = new UserManager(this);
 		signManager = new SignManager(this);
@@ -234,10 +263,11 @@ public class Main extends JavaPlugin {
 	}
 
 	private void saveAllUserStatistics() {
-		var userDatabase = userManager.getDatabase();
+		AbstractDatabase userDatabase = userManager.getDatabase();
 
 		for (User user : userManager.getUsers()) {
-			if (userDatabase instanceof MySQLStatistics mysqlManager) {
+			if (userDatabase instanceof MySQLStatistics) {
+				MySQLStatistics mysqlManager = (MySQLStatistics) userDatabase;
 				StringBuilder builder = new StringBuilder(" SET ");
 
 				for (StatsStorage.StatisticType stat : StatsStorage.StatisticType.values()) {

@@ -56,6 +56,7 @@ public class Arena extends BukkitRunnable {
 	private final ScoreboardManager scoreboardManager;
 
 	private final Set<Player> players;
+	private final Set<Player> matchSpectators;
 	private final Map<ArenaOption, Integer> arenaOptions;
 	private final Map<GameLocation, Location> gameLocations;
 
@@ -69,6 +70,7 @@ public class Arena extends BukkitRunnable {
 	public Arena(String id) {
 		this.id = id;
 		this.players = new HashSet<>();
+		this.matchSpectators = new HashSet<>();
 		this.playerSpawnPoints = new ArrayList<>();
 		this.arenaOptions = new EnumMap<>(ArenaOption.class);
 		this.gameLocations = new EnumMap<>(GameLocation.class);
@@ -303,6 +305,22 @@ public class Arena extends BukkitRunnable {
 		return this.players.stream().filter(player -> player != null && player.isOnline()).collect(Collectors.toList());
 	}
 
+	public void addMatchSpectator(Player player) {
+		matchSpectators.add(player);
+	}
+
+	public void removeMatchSpectator(Player player) {
+		matchSpectators.remove(player);
+	}
+
+	public boolean isMatchSpectator(Player player) {
+		return player != null && matchSpectators.contains(player);
+	}
+
+	public Set<Player> getMatchSpectators() {
+		return matchSpectators.stream().filter(player -> player != null && player.isOnline()).collect(Collectors.toSet());
+	}
+
 	public void showPlayers() {
 		if (!ArenaUtils.shouldHide()) return;
 
@@ -422,6 +440,9 @@ public class Arena extends BukkitRunnable {
 					setTimer(getTimer() - 1);
 					return;
 				}
+
+				// Send watchers home before players are shown to the lobby, so the show pass below includes them.
+				SpectateManager.leaveArena(this);
 
 				scoreboardManager.stopAllScoreboards();
 				gameBarManager.removeAll();

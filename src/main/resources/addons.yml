@@ -1,3 +1,1 @@
-Oraxen:
-  # Should we enable support custom item models if we find Oraxen?
-  Enabled: true
+# Item addons are not loaded. This build runs on Spigot 1.8.8 only.

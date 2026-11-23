@@ -28,7 +28,7 @@ import org.bukkit.configuration.file.FileConfiguration;
  * <p>
  * Created at 02.07.2020
  */
-public non-sealed class FlatFileStatistics extends AbstractDatabase {
+public class FlatFileStatistics extends AbstractDatabase {
 
 	private final FileConfiguration config;
 

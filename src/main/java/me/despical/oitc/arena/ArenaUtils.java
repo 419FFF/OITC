@@ -19,11 +19,11 @@
 package me.despical.oitc.arena;
 
 import me.despical.commons.miscellaneous.PlayerUtils;
-import me.despical.commons.reflection.XReflection;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scoreboard.NameTagVisibility;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
@@ -55,41 +55,88 @@ public class ArenaUtils {
 	public static void hidePlayersOutsideTheGame(Player player, Arena arena) {
 		if (!hide) return;
 
-		for (Player players : plugin.getServer().getOnlinePlayers()) {
-			if (arena.getPlayers().contains(players)) {
+		for (Player other : plugin.getServer().getOnlinePlayers()) {
+			if (other.equals(player) || arena.getPlayers().contains(other)) {
 				continue;
 			}
 
-			PlayerUtils.hidePlayer(player, players, plugin);
-			PlayerUtils.hidePlayer(players, player, plugin);
+			if (arena.isMatchSpectator(other)) {
+				PlayerUtils.showPlayer(other, player, plugin);
+				PlayerUtils.hidePlayer(player, other, plugin);
+				continue;
+			}
+
+			PlayerUtils.hidePlayer(player, other, plugin);
+			PlayerUtils.hidePlayer(other, player, plugin);
 		}
 	}
 
 	public static void showPlayersOutsideTheGame(Player player, Arena arena) {
 		if (!hide) return;
 
-		for (Player players : plugin.getServer().getOnlinePlayers()) {
-			if (arena.getPlayers().contains(players)) {
-				PlayerUtils.hidePlayer(player, players, plugin);
-				PlayerUtils.hidePlayer(players, player, plugin);
+		for (Player other : plugin.getServer().getOnlinePlayers()) {
+			if (other.equals(player)) {
 				continue;
 			}
 
-			PlayerUtils.showPlayer(player, players, plugin);
-			PlayerUtils.showPlayer(players, player, plugin);
+			if (arena.getPlayers().contains(other)) {
+				PlayerUtils.hidePlayer(player, other, plugin);
+				PlayerUtils.hidePlayer(other, player, plugin);
+				continue;
+			}
+
+			if (arena.isMatchSpectator(other)) {
+				PlayerUtils.showPlayer(other, player, plugin);
+				PlayerUtils.hidePlayer(player, other, plugin);
+				continue;
+			}
+
+			PlayerUtils.showPlayer(player, other, plugin);
+			PlayerUtils.showPlayer(other, player, plugin);
 		}
 	}
 
-	private final static boolean isLegacy = !XReflection.supports(9);
+	public static void showMatch(Player spectator, Arena arena) {
+		for (Player player : arena.getPlayers()) {
+			PlayerUtils.showPlayer(spectator, player, plugin);
+			PlayerUtils.hidePlayer(player, spectator, plugin);
+		}
+	}
+
+	public static void hideMatchFrom(Player spectator, Arena arena) {
+		if (!hide) return;
+
+		for (Player player : arena.getPlayers()) {
+			PlayerUtils.hidePlayer(spectator, player, plugin);
+		}
+	}
+
+	public static void restoreOutsideView(Player spectator) {
+		for (Player other : plugin.getServer().getOnlinePlayers()) {
+			if (other.equals(spectator)) {
+				continue;
+			}
+
+			if (hide && plugin.getArenaRegistry().isInArena(other)) {
+				PlayerUtils.hidePlayer(spectator, other, plugin);
+				PlayerUtils.hidePlayer(other, spectator, plugin);
+				continue;
+			}
+
+			PlayerUtils.showPlayer(spectator, other, plugin);
+			PlayerUtils.showPlayer(other, spectator, plugin);
+		}
+	}
+
 	private final static boolean hide = plugin.getOption(ConfigPreferences.Option.HIDE_PLAYERS);
-	private final static boolean isNameTagsSupported = !isLegacy && plugin.getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN);
+	private final static boolean nameTagsHidden = plugin.getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN);
 
 	public static boolean shouldHide() {
 		return hide;
 	}
 
 	public static void updateNameTagsVisibility(Player p) {
-		if (!isNameTagsSupported) return;
+		if (!nameTagsHidden) return;
 
 		for (Player players : plugin.getServer().getOnlinePlayers()) {
 			Arena arena = plugin.getArenaRegistry().getArena(players);
@@ -111,12 +158,12 @@ public class ArenaUtils {
 			}
 
 			team.setCanSeeFriendlyInvisibles(false);
-			team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+			team.setNameTagVisibility(NameTagVisibility.NEVER);
 
 			if (arena.getArenaState() == ArenaState.IN_GAME) {
-				team.addEntry(p.getName());
+				team.addPlayer(p);
 			} else {
-				team.removeEntry(p.getName());
+				team.removePlayer(p);
 			}
 
 			players.setScoreboard(scoreboard);

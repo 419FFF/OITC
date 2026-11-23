@@ -1,9 +1,7 @@
 items:
   leave-item:
     name: "&c&lReturn to Lobby &7(Right Click)"
-    # Custom-modeled items by the Oraxen plugin are supported.
-    # To use them, simply replace the material with oraxen:item_id_here.
-    material: RED_BED
+    material: BED
     slot: 8
     lore:
       - "&7Right-click to leave to the lobby!"
@@ -16,7 +14,7 @@ items:
       - "LEFT_CLICK_AIR"
   settings-item:
     name: "&b&lSpectator Settings &7(Right Click)"
-    material: REPEATER
+    material: DIODE
     slot: 4
     lore:
       - "&7Right-click to change your spectator settings!"
@@ -39,16 +37,14 @@ kits:
   default:
     # Slot of the item.
     '0':
-      # Custom-modeled items by the Oraxen plugin are supported.
-      # To use them, simply replace the material with oraxen:item_id_here.
-      material: WOODEN_SWORD
+      material: WOOD_SWORD
       name: "&7Sword"
       lore: []
     '1':
       material: BOW
       lore: []
       enchantments:
-        - "LUCK:1"
+        - "ARROW_INFINITE:1"
     '7':
       material: ARROW
       name: "&7Arrow"
@@ -65,7 +61,7 @@ kits:
       material: BOW
       lore: []
       enchantments:
-        - "LUCK:1"
+        - "ARROW_INFINITE:1"
     '7':
       material: ARROW
       name: "&7Arrow"

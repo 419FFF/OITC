@@ -23,7 +23,6 @@ import me.despical.commons.compat.Titles;
 import me.despical.commons.compat.XMaterial;
 import me.despical.commons.miscellaneous.AttributeUtils;
 import me.despical.commons.miscellaneous.PlayerUtils;
-import me.despical.commons.reflection.XReflection;
 import me.despical.commons.serializer.InventorySerializer;
 import me.despical.commons.util.Collections;
 import me.despical.oitc.ConfigPreferences;
@@ -32,28 +31,38 @@ import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaManager;
 import me.despical.oitc.arena.ArenaState;
+import me.despical.oitc.arena.SpectateManager;
 import me.despical.oitc.handlers.rewards.Reward;
 import me.despical.oitc.user.User;
 import me.despical.oitc.util.Utils;
 import org.bukkit.ChatColor;
 import org.bukkit.Effect;
 import org.bukkit.Material;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.DoubleChest;
 import org.bukkit.entity.*;
+import org.bukkit.entity.minecart.HopperMinecart;
+import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.*;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.projectiles.ProjectileSource;
 
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -63,12 +72,23 @@ import java.util.UUID;
  */
 public class Events extends EventListener {
 
+	private static final Set<Material> CONTAINERS = EnumSet.of(
+		Material.CHEST,
+		Material.TRAPPED_CHEST,
+		Material.ENDER_CHEST,
+		Material.FURNACE,
+		Material.BURNING_FURNACE,
+		Material.DISPENSER,
+		Material.DROPPER,
+		Material.HOPPER,
+		Material.BREWING_STAND
+	);
+
 	private final Map<UUID, Arena> teleportToEnd;
 
 	public Events(Main plugin) {
 		super(plugin);
 		this.teleportToEnd = new HashMap<>();
-		this.registerLegacyEvents();
 	}
 
 	@EventHandler
@@ -118,7 +138,15 @@ public class Events extends EventListener {
 
 	@EventHandler
 	public void onLobbyDamage(EntityDamageEvent event) {
-		if (!(event.getEntity() instanceof Player player)) {
+		if (!(event.getEntity() instanceof Player)) {
+			return;
+		}
+
+		Player player = (Player) event.getEntity();
+
+		if (SpectateManager.isSpectating(player)) {
+			event.setCancelled(true);
+			player.setFireTicks(0);
 			return;
 		}
 
@@ -143,6 +171,10 @@ public class Events extends EventListener {
 	}
 
 	private void handleQuit(Player player) {
+		if (SpectateManager.isSpectating(player)) {
+			SpectateManager.leave(player);
+		}
+
 		final Arena arena = arenaRegistry.getArena(player);
 
 		if (arena != null) {
@@ -188,7 +220,29 @@ public class Events extends EventListener {
 			return;
 		}
 
+		if (CONTAINERS.contains(event.getClickedBlock().getType())) {
+			event.setCancelled(true);
+			event.setUseInteractedBlock(Event.Result.DENY);
+			event.setUseItemInHand(Event.Result.DENY);
+			return;
+		}
+
 		event.setCancelled(Collections.contains(event.getClickedBlock().getType(), XMaterial.PAINTING.parseMaterial(), XMaterial.FLOWER_POT.parseMaterial()));
+	}
+
+	@EventHandler
+	public void onContainerOpen(InventoryOpenEvent event) {
+		if (!(event.getPlayer() instanceof Player)) {
+			return;
+		}
+
+		Player player = (Player) event.getPlayer();
+
+		if (!arenaRegistry.isInArena(player) || !isContainerInventory(event.getInventory())) {
+			return;
+		}
+
+		event.setCancelled(true);
 	}
 
 	@EventHandler
@@ -228,9 +282,11 @@ public class Events extends EventListener {
 				return;
 			}
 
-			if (!(event.getRemover() instanceof Arrow arrow)) {
+			if (!(event.getRemover() instanceof Arrow)) {
 				return;
 			}
+
+			Arrow arrow = (Arrow) event.getRemover();
 
 			if (arrow.getShooter() instanceof Player && arenaRegistry.isInArena((Player) arrow.getShooter())) {
 				event.setCancelled(true);
@@ -238,9 +294,25 @@ public class Events extends EventListener {
 		}
 	}
 
+	@EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+	public void onItemFrameShot(EntityDamageByEntityEvent event) {
+		if (!(event.getEntity() instanceof ItemFrame)) {
+			return;
+		}
+
+		Player shooter = projectileShooter(event.getDamager());
+
+		if (shooter != null && arenaRegistry.isInArena(shooter)) {
+			event.setCancelled(true);
+		}
+	}
+
 	@EventHandler
 	public void onDamageEntity(EntityDamageByEntityEvent e) {
-		if (!(e.getEntity() instanceof Player player && e.getDamager() instanceof Player damager)) return;
+		if (!(e.getEntity() instanceof Player) || !(e.getDamager() instanceof Player)) return;
+
+		Player player = (Player) e.getEntity();
+		Player damager = (Player) e.getDamager();
 
 		if (arenaRegistry.isInArena(player) && arenaRegistry.isInArena(damager)) {
 			User user = plugin.getUserManager().getUser(player);
@@ -254,8 +326,14 @@ public class Events extends EventListener {
 
 	@EventHandler
 	public void onArrowDamage(EntityDamageByEntityEvent e) {
-		if (!(e.getEntity() instanceof Player player && e.getDamager() instanceof Arrow arrow)) return;
-		if (!(arrow.getShooter() instanceof Player shooter)) return;
+		if (!(e.getEntity() instanceof Player) || !(e.getDamager() instanceof Arrow)) return;
+
+		Player player = (Player) e.getEntity();
+		Arrow arrow = (Arrow) e.getDamager();
+
+		if (!(arrow.getShooter() instanceof Player)) return;
+
+		Player shooter = (Player) arrow.getShooter();
 
 		if (arenaRegistry.isInArena(player) && arenaRegistry.isInArena(shooter)) {
 			if (!player.getUniqueId().equals(shooter.getUniqueId())) {
@@ -370,9 +448,11 @@ public class Events extends EventListener {
 
 	@EventHandler
 	public void onItemMove(InventoryClickEvent e) {
-		if (!(e.getWhoClicked() instanceof Player player)) {
+		if (!(e.getWhoClicked() instanceof Player)) {
 			return;
 		}
+
+		Player player = (Player) e.getWhoClicked();
 
 		if (userManager.getUser(player).getArena() == null) return;
 
@@ -401,9 +481,11 @@ public class Events extends EventListener {
 
 	@EventHandler
 	public void onFallDamage(EntityDamageEvent event) {
-		if (!(event.getEntity() instanceof Player victim)) {
+		if (!(event.getEntity() instanceof Player)) {
 			return;
 		}
+
+		Player victim = (Player) event.getEntity();
 
 		if (!arenaRegistry.isInArena(victim)) {
 			return;
@@ -473,6 +555,32 @@ public class Events extends EventListener {
 		}
 	}
 
+	private boolean isContainerInventory(Inventory inventory) {
+		switch (inventory.getType()) {
+			case FURNACE:
+			case DISPENSER:
+			case DROPPER:
+			case HOPPER:
+			case BREWING:
+			case ENDER_CHEST:
+				return true;
+			case CHEST:
+				InventoryHolder holder = inventory.getHolder();
+				return holder instanceof BlockState || holder instanceof DoubleChest || holder instanceof StorageMinecart || holder instanceof HopperMinecart;
+			default:
+				return false;
+		}
+	}
+
+	private Player projectileShooter(Entity damager) {
+		if (!(damager instanceof Projectile)) {
+			return null;
+		}
+
+		ProjectileSource source = ((Projectile) damager).getShooter();
+		return source instanceof Player ? (Player) source : null;
+	}
+
 	private String formatChatPlaceholders(String message, Player player, String saidMessage) {
 		String formatted = message;
 
@@ -484,30 +592,5 @@ public class Events extends EventListener {
 		}
 
 		return chatManager.coloredRawMessage(formatted);
-	}
-
-	private void registerLegacyEvents() {
-		registerIf(XReflection.supports(9, 2), new Listener() {
-
-			@EventHandler
-			public void onItemSwap(PlayerSwapHandItemsEvent event) {
-				if (arenaRegistry.isInArena(event.getPlayer())) {
-					event.setCancelled(true);
-				}
-			}
-		});
-
-		registerIf(XReflection.supports(9), new Listener() {
-
-			@EventHandler
-			public void onArrowPickup(PlayerPickupArrowEvent event) {
-				if (plugin.getOption(ConfigPreferences.Option.ENABLE_ARROW_PICKUPS)) return;
-
-				if (arenaRegistry.isInArena(event.getPlayer())) {
-					event.getItem().remove();
-					event.setCancelled(true);
-				}
-			}
-		});
 	}
 }

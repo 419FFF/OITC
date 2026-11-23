@@ -29,6 +29,7 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -108,7 +109,7 @@ public class MainMenuComponents extends AbstractComponent {
 
 			user.closeOpenedInventory();
 
-			Block block = user.getPlayer().getTargetBlock(null, 10);
+			Block block = user.getPlayer().getTargetBlock((HashSet<Byte>) null, 10);
 
 			if (!(block.getState() instanceof Sign)) {
 				user.sendMessage("Signs.Look-Sign");
