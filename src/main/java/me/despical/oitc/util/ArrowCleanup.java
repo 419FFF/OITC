@@ -5,29 +5,26 @@ import java.lang.reflect.Method;
 import org.bukkit.entity.Player;
 
 public final class ArrowCleanup {
-   private ArrowCleanup() {
-   }
+   private ArrowCleanup() { }
 
-   public static void clear(Player var0) {
+   public static void clear(Player player) {
       try {
-         Object var1 = var0.getClass().getMethod("getHandle").invoke(var0);
-         Method var2 = var1.getClass().getMethod("getDataWatcher");
-         Object var3 = var2.invoke(var1);
-         Method var4 = var3.getClass().getMethod("watch", Integer.TYPE, Object.class);
-         var4.invoke(var3, 9, 0);
-         Class var5 = Class.forName(var1.getClass().getPackage().getName() + ".PacketPlayOutEntityMetadata");
-         Constructor var6 = var5.getConstructor(Integer.TYPE, var3.getClass(), Boolean.TYPE);
-         Object var7 = var6.newInstance(var0.getEntityId(), var3, true);
-         Object var8 = var1.getClass().getField("playerConnection").get(var1);
-         Method var9 = var8.getClass().getMethod("sendPacket", Class.forName(var1.getClass().getPackage().getName() + ".Packet"));
-
-         for(Player var11 : var0.getServer().getOnlinePlayers()) {
-            Object var12 = var11.getClass().getMethod("getHandle").invoke(var11);
-            Object var13 = var12.getClass().getField("playerConnection").get(var12);
-            var9.invoke(var13, var7);
+         Object handle = player.getClass().getMethod("getHandle").invoke(player);
+         String nmsPackage = handle.getClass().getPackage().getName();
+         Object watcher = handle.getClass().getMethod("getDataWatcher").invoke(handle);
+         watcher.getClass().getMethod("watch", int.class, Object.class).invoke(watcher, 9, Byte.valueOf((byte)0));
+         Class<?> packetType = Class.forName(nmsPackage + ".Packet");
+         Class<?> packetClass = Class.forName(nmsPackage + ".PacketPlayOutEntityMetadata");
+         Constructor<?> packetConstructor = packetClass.getConstructor(int.class, watcher.getClass(), boolean.class);
+         Object packet = packetConstructor.newInstance(player.getEntityId(), watcher, true);
+         for (Player viewer : player.getServer().getOnlinePlayers()) {
+            Object viewerHandle = viewer.getClass().getMethod("getHandle").invoke(viewer);
+            Object connection = viewerHandle.getClass().getField("playerConnection").get(viewerHandle);
+            Method sendPacket = connection.getClass().getMethod("sendPacket", packetType);
+            sendPacket.invoke(connection, packet);
          }
-      } catch (ReflectiveOperationException var14) {
+      } catch (ReflectiveOperationException ignored) {
+         // Some server forks rename NMS internals; cleanup is best effort on those builds.
       }
-
    }
 }

@@ -61,11 +61,6 @@ Tab-List:
 # Spigot 1.8.8 has no boss bar, so this option is ignored.
 Game-Bar-Enabled: false
 
-# Lobby hub return item. Its appearance and slot are configured in items.yml under hub-item.
-Hub-Item:
-  Enabled: true
-  Command: hub
-
 # Should we hook into bungee cord? (If you want to use arena per server option)
 # You STILL need to use external addon for HUB server game signs
 # One in the Chamber doesn't offer that addon.
@@ -160,3 +155,8 @@ Instant-Leave: false
 Heal-On-Kill: false
 
 # No way! You've reached the end! But... where's the dragon!?
+
+# Lobby return item. Configure its appearance and slot under hub-item in items.yml.
+Hub-Item:
+  Enabled: true
+  Command: hub

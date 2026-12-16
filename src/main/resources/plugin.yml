@@ -1,7 +1,7 @@
 name: OITC
 main: me.despical.oitc.Main
 author: Despical
-version: 2.7.9
+version: ${project.version}
 softdepend:
   - PlaceholderAPI
   - Multiverse-Core

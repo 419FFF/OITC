@@ -11,3 +11,12 @@ This repository is a fork of [Despical/OITC](https://github.com/Despical/OITC), 
 - Removes the Oraxen addon integration.
 
 Build with Maven from the project root. The upstream license and notices remain applicable; consult `LICENSE` for terms.
+## Building
+
+JDK 17 and Maven:
+
+```
+mvn clean package -DskipTests -Dmaven.javadoc.skip=true
+```
+
+The plugin jar is `target/one-in-the-chamber-2.7.9.jar`.

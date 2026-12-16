@@ -1,10 +1,30 @@
+/*
+ * OITC - Kill your opponents and reach 25 points to win!
+ * Copyright (C) 2024 Despical
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package me.despical.oitc.arena;
 
-import java.util.HashSet;
-import java.util.List;
 import me.clip.placeholderapi.PlaceholderAPI;
+import me.despical.commons.miscellaneous.MiscUtils;
+import me.despical.commons.miscellaneous.PlayerUtils;
+import me.despical.commons.serializer.InventorySerializer;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
+import me.despical.oitc.util.ArrowCleanup;
 import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.api.events.game.OITCGameJoinAttemptEvent;
 import me.despical.oitc.api.events.game.OITCGameLeaveAttemptEvent;
@@ -12,399 +32,534 @@ import me.despical.oitc.api.events.game.OITCGameStopEvent;
 import me.despical.oitc.arena.duos.ArenaTeam;
 import me.despical.oitc.arena.duos.TeamSelector;
 import me.despical.oitc.arena.options.ArenaOption;
-import me.despical.oitc.commons.miscellaneous.MiscUtils;
-import me.despical.oitc.commons.miscellaneous.PlayerUtils;
-import me.despical.oitc.commons.serializer.InventorySerializer;
 import me.despical.oitc.handlers.ChatManager;
+import me.despical.oitc.handlers.ChatManager.ActionType;
 import me.despical.oitc.handlers.rewards.Reward;
 import me.despical.oitc.user.User;
-import me.despical.oitc.util.ArrowCleanup;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * @author Despical
+ * <p>
+ * Created at 02.07.2018
+ */
 public class ArenaManager {
-   private static final Main plugin = (Main)JavaPlugin.getPlugin(Main.class);
-   private static final ChatManager chatManager;
 
-   private ArenaManager() {
-   }
+	private static final Main plugin = JavaPlugin.getPlugin(Main.class);
+	private static final ChatManager chatManager = plugin.getChatManager();
 
-   public static void joinAttempt(Player var0, Arena var1) {
-      if (!OitcParty.intercept(var0, var1)) {
-         OITCGameJoinAttemptEvent var2 = new OITCGameJoinAttemptEvent(var0, var1);
-         plugin.getServer().getPluginManager().callEvent(var2);
-         if (!var1.isReady()) {
-            var0.sendMessage(chatManager.prefixedMessage("In-Game.Arena-Not-Configured"));
-         } else if (var2.isCancelled()) {
-            var0.sendMessage(chatManager.prefixedMessage("In-Game.Join-Cancelled-Via-API"));
-         } else if (plugin.getArenaRegistry().isInArena(var0)) {
-            var0.sendMessage(chatManager.prefixedMessage("In-Game.Already-Playing"));
-         } else if (!var1.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING) || plugin.getLobbyManager() != null && plugin.getLobbyManager().isSet()) {
-            User var3 = plugin.getUserManager().getUser(var0);
-            if (!plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
-               if (!plugin.getPermissionsManager().hasJoinPerm(var0, var1.getId())) {
-                  var0.sendMessage(chatManager.prefixedMessage("In-Game.Join-No-Permission").replace("%permission%", plugin.getPermissionsManager().getJoinPerm().replace("<arena>", var1.getId())));
-                  return;
-               }
-            } else if (plugin.getOption(ConfigPreferences.Option.DISABLE_SPECTATING_ON_BUNGEE) && var1.getArenaState() == ArenaState.IN_GAME && var3.isSpectator()) {
-               var0.sendMessage(chatManager.prefixedMessage("In-Game.Spectating-Disabled-On-Bungee"));
-               return;
-            }
+	private ArenaManager() {
+	}
 
-            if (var1.getArenaState() != ArenaState.RESTARTING) {
-               if (var1.getPlayers().size() >= var1.getMaximumPlayers() && var1.getArenaState() == ArenaState.STARTING) {
-                  String var4 = plugin.getPermissionsManager().getJoinFullPerm();
-                  if (!var0.hasPermission(var4)) {
-                     var0.sendMessage(chatManager.prefixedMessage("In-Game.Full-Game-No-Permission"));
-                     return;
-                  }
+	public static void joinAttempt(Player player, Arena arena) {
+		// A party leader brings their party, if it fits the mode. True means slopCore dealt with the join.
+		if (arena.isReady() && arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)
+			&& SlopParties.handleJoin(player, arena, teamSize(arena), arena.getMaximumPlayers(),
+				() -> arena.getPlayers().size(),
+				member -> plugin.getArenaRegistry().isInArena(member),
+				member -> {
+					joinAttempt(member, arena);
+					return arena.getPlayers().contains(member);
+				})) {
+			return;
+		}
 
-                  boolean var5 = false;
+		OITCGameJoinAttemptEvent gameJoinEvent = new OITCGameJoinAttemptEvent(player, arena);
+		plugin.getServer().getPluginManager().callEvent(gameJoinEvent);
 
-                  for(Player var7 : var1.getPlayers()) {
-                     if (!var7.hasPermission(var4)) {
-                        leaveAttempt(var7, var1);
-                        var7.sendMessage(chatManager.prefixedMessage("In-Game.Messages.Lobby-Messages.You-Were-Kicked-For-Premium-Slot"));
-                        var1.broadcastMessage(chatManager.prefixedFormattedMessage(var1, chatManager.message("In-Game.Messages.Lobby-Messages.Kicked-For-Premium-Slot"), var7));
-                        var5 = true;
-                        break;
-                     }
-                  }
+		if (!arena.isReady()) {
+			player.sendMessage(chatManager.prefixedMessage("In-Game.Arena-Not-Configured"));
+			return;
+		}
 
-                  if (!var5) {
-                     var0.sendMessage(chatManager.prefixedMessage("In-Game.No-Slots-For-Premium"));
-                     return;
-                  }
-               }
+		if (gameJoinEvent.isCancelled()) {
+			player.sendMessage(chatManager.prefixedMessage("In-Game.Join-Cancelled-Via-API"));
+			return;
+		}
 
-               if (plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
-                  InventorySerializer.saveInventoryToFile(plugin, var0);
-               }
+		if (plugin.getArenaRegistry().isInArena(player)) {
+			player.sendMessage(chatManager.prefixedMessage("In-Game.Already-Playing"));
+			return;
+		}
 
-               var3.cacheScoreboard();
-               var1.addPlayer(var0);
-               var1.getScoreboardManager().createScoreboard(var0);
-               var0.setLevel(0);
-               var0.setExp(0.0F);
-               var0.setFoodLevel(20);
-               var0.getInventory().clear();
-               var0.getInventory().setHeldItemSlot(0);
-               var0.getInventory().setArmorContents((ItemStack[])null);
-               var0.setGameMode(GameMode.ADVENTURE);
-               ArenaUtils.hidePlayersOutsideTheGame(var0, var1);
-               var3.addGameItem("leave-item");
-               var3.resetStats();
-               var3.heal();
-               var3.updateAttackCooldown();
-               if (var1.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING) && var0.isOp()) {
-                  var3.addGameItem("force-start-item");
-               }
+		if (arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)
+			&& (plugin.getLobbyManager() == null || !plugin.getLobbyManager().isSet())) {
+			player.sendMessage(chatManager.prefixedRawMessage("&cThe lobby is not set yet. An admin has to run &e/oitc setlobby&c."));
+			return;
+		}
 
-               if (!var1.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
-                  var1.teleportToLobby(var0);
-                  var1.getGameBar().doBarAction(var3, 1);
-                  var1.showPlayers();
-                  ArenaUtils.showPlayer(var0, var1);
-                  if (var1.getMode() == ArenaMode.DUOS && var1.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)) {
-                     var1.duos().join(var0);
-                     TeamSelector.give(var0, var1);
-                  }
+		User user = plugin.getUserManager().getUser(player);
 
-                  ArenaUtils.refreshTab(var1);
-                  var1.getScoreboardManager().refresh();
-                  chatManager.broadcastAction(var1, var3, ChatManager.ActionType.JOIN);
-                  plugin.getSignManager().updateSigns();
-               } else {
-                  var3.setSpectator(true);
-                  var3.addGameItems("leave-item", "settings-item");
-                  var1.teleportToStartLocation(var0);
-                  var0.sendMessage(chatManager.prefixedMessage("In-Game.You-Are-Spectator"));
-                  var0.getActivePotionEffects().forEach((var1x) -> var0.removePotionEffect(var1x.getType()));
-                  var0.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false));
-                  var0.setAllowFlight(true);
-                  var0.setFlying(true);
-                  ArenaUtils.hidePlayer(var0, var1);
-                  var1.getScoreboardManager().refresh();
-                  ArenaUtils.refreshTab(var1);
-                  if (ArenaUtils.shouldHide()) {
-                     for(Player var9 : var1.getPlayers()) {
-                        if (plugin.getUserManager().getUser(var9).isSpectator()) {
-                           PlayerUtils.hidePlayer(var0, var9, plugin);
-                        } else {
-                           PlayerUtils.showPlayer(var0, var9, plugin);
-                        }
-                     }
-                  }
-               }
-            }
-         } else {
-            var0.sendMessage(chatManager.prefixedRawMessage("&cThe lobby is not set yet. An admin has to run &e/oitc setlobby&c."));
-         }
+		if (!plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
+			if (!plugin.getPermissionsManager().hasJoinPerm(player, arena.getId())) {
+				player.sendMessage(chatManager.prefixedMessage("In-Game.Join-No-Permission").replace("%permission%", plugin.getPermissionsManager().getJoinPerm().replace("<arena>", arena.getId())));
+				return;
+			}
+		} else if (plugin.getOption(ConfigPreferences.Option.DISABLE_SPECTATING_ON_BUNGEE) && arena.getArenaState() == ArenaState.IN_GAME) {
+			if (user.isSpectator()) {
+				player.sendMessage(chatManager.prefixedMessage("In-Game.Spectating-Disabled-On-Bungee"));
+				return;
+			}
+		}
 
-      }
-   }
+		if (arena.getArenaState() == ArenaState.RESTARTING) {
+			return;
+		}
 
-   public static void spectate(Player var0, Player var1) {
-      if (var0.equals(var1)) {
-         var0.sendMessage(chatManager.prefixedRawMessage("&cYou can't spectate yourself."));
-      } else {
-         Arena var2 = plugin.getArenaRegistry().getArena(var1);
-         if (var2 != null && var2.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
-            if (plugin.getUserManager().getUser(var1).isSpectator()) {
-               var0.sendMessage(chatManager.prefixedRawMessage("&c" + var1.getName() + " &cis spectating, not playing."));
-            } else {
-               User var3 = plugin.getUserManager().getUser(var0);
-               Arena var4 = plugin.getArenaRegistry().getArena(var0);
-               if (var4 != null && var4 != var2 && !var3.isSpectator()) {
-                  var0.sendMessage(chatManager.prefixedRawMessage("&cLeave your game before spectating."));
-               } else {
-                  if (var4 != null && var4 != var2) {
-                     leaveAttempt(var0, var4);
-                  }
+		if (arena.getPlayers().size() >= arena.getMaximumPlayers() && arena.getArenaState() == ArenaState.STARTING) {
+			String perm = plugin.getPermissionsManager().getJoinFullPerm();
 
-                  if (plugin.getArenaRegistry().getArena(var0) != var2) {
-                     enterSpectator(var0, var2);
-                  }
+			if (!player.hasPermission(perm)) {
+				player.sendMessage(chatManager.prefixedMessage("In-Game.Full-Game-No-Permission"));
+				return;
+			}
 
-                  var0.setGameMode(GameMode.SPECTATOR);
-                  var0.teleport(var1);
-                  var0.setSpectatorTarget(var1);
-                  var0.sendMessage(chatManager.prefixedRawMessage("&aSpectating &e" + var1.getName() + "&a. &7/oitc leave &asends you back to spawn."));
-               }
-            }
-         } else {
-            var0.sendMessage(chatManager.prefixedRawMessage("&c" + var1.getName() + " &cisn't in a match."));
-         }
-      }
+			boolean foundSlot = false;
 
-   }
+			for (Player loopPlayer : arena.getPlayers()) {
+				if (loopPlayer.hasPermission(perm)) {
+					continue;
+				}
 
-   private static void enterSpectator(Player var0, Arena var1) {
-      User var2 = plugin.getUserManager().getUser(var0);
-      if (plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
-         InventorySerializer.saveInventoryToFile(plugin, var0);
-      }
+				leaveAttempt(loopPlayer, arena);
+				loopPlayer.sendMessage(chatManager.prefixedMessage("In-Game.Messages.Lobby-Messages.You-Were-Kicked-For-Premium-Slot"));
+				arena.broadcastMessage(chatManager.prefixedFormattedMessage(arena, chatManager.message("In-Game.Messages.Lobby-Messages.Kicked-For-Premium-Slot"), loopPlayer));
+				foundSlot = true;
+				break;
+			}
 
-      var2.cacheScoreboard();
-      var1.addPlayer(var0);
-      var1.getScoreboardManager().createScoreboard(var0);
-      var0.setLevel(0);
-      var0.setExp(0.0F);
-      var0.setFoodLevel(20);
-      var0.getInventory().clear();
-      var0.getInventory().setHeldItemSlot(0);
-      var0.getInventory().setArmorContents((ItemStack[])null);
-      var0.getActivePotionEffects().forEach((var1x) -> var0.removePotionEffect(var1x.getType()));
-      ArenaUtils.hidePlayersOutsideTheGame(var0, var1);
-      var2.setSpectator(true);
-      var2.addGameItems("leave-item", "settings-item");
-      var2.resetStats();
-      var2.heal();
-      var0.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false));
-      ArenaUtils.hidePlayer(var0, var1);
-      var1.getScoreboardManager().refresh();
-      ArenaUtils.refreshTab(var1);
-      if (ArenaUtils.shouldHide()) {
-         for(Player var4 : var1.getPlayers()) {
-            if (plugin.getUserManager().getUser(var4).isSpectator()) {
-               PlayerUtils.hidePlayer(var0, var4, plugin);
-            } else {
-               PlayerUtils.showPlayer(var0, var4, plugin);
-            }
-         }
-      }
+			if (!foundSlot) {
+				player.sendMessage(chatManager.prefixedMessage("In-Game.No-Slots-For-Premium"));
+				return;
+			}
+		}
 
-   }
+		if (plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
+			InventorySerializer.saveInventoryToFile(plugin, player);
+		}
 
-   public static void leaveAttempt(Player var0, Arena var1) {
-      leaveAttempt(var0, var1, false);
-   }
+		user.cacheScoreboard();
 
-   public static void leaveAttempt(Player var0, Arena var1, boolean var2) {
-      OITCGameLeaveAttemptEvent var3 = new OITCGameLeaveAttemptEvent(var0, var1);
-      plugin.getServer().getPluginManager().callEvent(var3);
-      User var4 = plugin.getUserManager().getUser(var0);
-      int var5 = var4.getStat(StatsStorage.StatisticType.LOCAL_KILLS);
-      if (var5 > var4.getStat(StatsStorage.StatisticType.HIGHEST_SCORE)) {
-         var4.setStat(StatsStorage.StatisticType.HIGHEST_SCORE, var5);
-      }
+		arena.addPlayer(player);
+		arena.getScoreboardManager().createScoreboard(player);
 
-      plugin.getUserManager().saveAllStatistic(var4);
-      var1.removePlayer(var0);
-      if (var1.getArenaState() == ArenaState.IN_GAME && !var4.isSpectator()) {
-         boolean var6 = var1.getMode() == ArenaMode.DUOS ? var1.duos().elimination() && !var1.getPlayers().isEmpty() : var1.getPlayersLeft().size() == 1;
-         if (var6) {
-            stopGame(false, var1);
-         }
-      }
+		player.setLevel(0);
+		player.setExp(0);
+		player.setFoodLevel(20);
+		player.getInventory().clear();
+		player.getInventory().setHeldItemSlot(0);
+		player.getInventory().setArmorContents(null);
+		player.setGameMode(GameMode.ADVENTURE);
 
-      var1.teleportToEndLocation(var0);
-      chatManager.broadcastAction(var1, var4, ChatManager.ActionType.LEAVE);
-      var4.heal();
-      var4.resetAttackCooldown();
-      var4.setSpectator(false);
-      var1.getScoreboardManager().removeScoreboard(var0);
-      var1.getGameBar().doBarAction(var4, 0);
-      var4.removeScoreboard();
-      var0.getInventory().clear();
-      var0.getInventory().setArmorContents((ItemStack[])null);
-      var0.setFoodLevel(20);
-      var0.setLevel(0);
-      var0.setExp(0.0F);
-      var0.setFlying(false);
-      var0.setAllowFlight(false);
-      var0.getActivePotionEffects().forEach((var1x) -> var0.removePotionEffect(var1x.getType()));
-      var0.setFlySpeed(0.1F);
-      var0.setWalkSpeed(0.2F);
-      var0.setFireTicks(0);
-      var0.setSpectatorTarget((Entity)null);
-      var0.setGameMode(GameMode.SURVIVAL);
-      var0.getInventory().setHeldItemSlot(4);
-      if (!var1.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING) && var1.getPlayers().isEmpty()) {
-         var1.setArenaState(ArenaState.ENDING);
-         var1.setTimer(0);
-      }
+		ArenaUtils.hidePlayersOutsideTheGame(player, arena);
 
-      var1.teleportToEndLocation(var0);
-      ArrowCleanup.clear(var0);
-      ArenaUtils.showPlayersOutsideTheGame(var0, var1);
-      if (!var2 && plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
-         InventorySerializer.loadInventory(plugin, var0);
-      }
+		user.addGameItem("leave-item");
+		user.resetStats();
+		user.heal();
+		user.updateAttackCooldown();
 
-      if (!var2 && plugin.getConfig().getBoolean("Hub-Item.Enabled", true)) {
-         var4.addGameItem("hub-item");
-      }
+		if (arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING) && player.isOp()) {
+			user.addGameItem("force-start-item");
+		}
 
-      plugin.getUserManager().saveAllStatistic(var4);
-      var1.getScoreboardManager().refresh();
-      plugin.getSignManager().updateSigns();
-   }
+		if (arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
+			user.setSpectator(true);
+			user.addGameItems("leave-item", "settings-item");
 
-   public static void stopGame(boolean var0, final Arena var1) {
-      OITCGameStopEvent var2 = new OITCGameStopEvent(var1, var0 ? OITCGameStopEvent.StopReason.COMMAND : OITCGameStopEvent.StopReason.DEFAULT);
-      plugin.getServer().getPluginManager().callEvent(var2);
-      var1.setArenaState(ArenaState.ENDING);
-      if (var0) {
-         var1.setTimer(2);
-         var1.broadcastMessage(chatManager.prefixedMessage("in_game.messages.admin_messages.stopped_game"));
-      } else {
-         var1.setTimer(ArenaOption.LOBBY_ENDING_TIME.value());
-         var1.showPlayers();
-         String var3 = winnerLabel(var1);
-         HashSet var4 = new HashSet();
-         if (var1.getMode() != ArenaMode.DUOS) {
-            for(Player var12 : var1.getPlayers()) {
-               if (var3.equals(var12.getName())) {
-                  var4.add(var12.getUniqueId());
-               }
-            }
-         } else {
-            for(ArenaTeam var6 : var1.duos().leaders()) {
-               for(Player var8 : var6.online()) {
-                  if (var1.getPlayers().contains(var8) && !plugin.getUserManager().getUser(var8).isSpectator()) {
-                     var4.add(var8.getUniqueId());
-                  }
-               }
-            }
-         }
+			arena.teleportToStartLocation(player);
 
-         for(final Player var13 : var1.getPlayers()) {
-            var1.getScoreboardManager().stopAllScoreboards();
-            User var14 = plugin.getUserManager().getUser(var13);
-            if (var4.contains(var13.getUniqueId())) {
-               var14.addStat(StatsStorage.StatisticType.WINS, 1);
-               var14.performReward(Reward.RewardType.WIN);
-               var14.sendTitle(chatManager.message("in_game.messages.game_end_messages.titles.win"), chatManager.message("in_game.messages.game_end_messages.subtitles.win").replace("%winner%", var3));
-            } else {
-               var14.sendTitle(chatManager.message("in_game.messages.game_end_messages.titles.lose"), chatManager.message("in_game.messages.game_end_messages.subtitles.lose").replace("%winner%", var3));
-               if (!var14.isSpectator()) {
-                  var14.addStat(StatsStorage.StatisticType.LOSES, 1);
-                  var14.performReward(Reward.RewardType.LOSE);
-               }
-            }
+			player.sendMessage(chatManager.prefixedMessage("In-Game.You-Are-Spectator"));
+			player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+			player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false));
+			player.setAllowFlight(true);
+			player.setFlying(true);
 
-            plugin.getUserManager().saveAllStatistic(var14);
-            var13.getInventory().clear();
+			ArenaUtils.hidePlayer(player, arena);
+			arena.getScoreboardManager().refresh();
+			ArenaUtils.refreshTab(arena);
 
-            for(String var9 : chatManager.getStringList("in_game.messages.game_end_messages.summary_message")) {
-               MiscUtils.sendCenteredMessage(var13, formatSummaryPlaceholders(var9, var1, var13));
-            }
+			hide_player: {
+				if (!ArenaUtils.shouldHide()) break hide_player;
 
-            if (plugin.getConfig().getBoolean("Firework-When-Game-Ends", true)) {
-               (new BukkitRunnable() {
-                  private int i = 0;
+				for (Player spectator : arena.getPlayers()) {
+					if (plugin.getUserManager().getUser(spectator).isSpectator()) {
+						PlayerUtils.hidePlayer(player, spectator, plugin);
+					} else {
+						PlayerUtils.showPlayer(player, spectator, plugin);
+					}
+				}
+			}
 
-                  public void run() {
-                     if (this.i == 4 || !var1.getPlayers().contains(var13)) {
-                        this.cancel();
-                     }
+			return;
+		}
 
-                     MiscUtils.spawnRandomFirework(var1.getRandomSpawnPoint());
-                     ++this.i;
-                  }
-               }).runTaskTimer(plugin, 30L, 30L);
-            }
-         }
-      }
+		arena.teleportToLobby(player);
+		arena.getGameBar().doBarAction(user, 1);
+		arena.showPlayers();
 
-   }
+		ArenaUtils.showPlayer(player, arena);
 
-   private static String winnerLabel(Arena var0) {
-      if (var0.getMode() != ArenaMode.DUOS) {
-         return var0.getScoreboardManager().getTopPlayerName(0);
-      } else {
-         List var1 = var0.duos().leaders();
-         if (var1.isEmpty()) {
-            return "Nobody";
-         } else {
-            StringBuilder var2 = new StringBuilder();
+		if (arena.getMode() == ArenaMode.DUOS && arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)) {
+			arena.duos().join(player);
+			TeamSelector.give(player, arena);
+		}
 
-            for(int var3 = 0; var3 < var1.size(); ++var3) {
-               if (var3 > 0) {
-                  var2.append(ChatColor.GRAY).append(", ");
-               }
+		ArenaUtils.refreshTab(arena);
 
-               var2.append(var0.duos().label((ArenaTeam)var1.get(var3)));
-            }
+		arena.getScoreboardManager().refresh();
+		chatManager.broadcastAction(arena, user, ActionType.JOIN);
+		plugin.getSignManager().updateSigns();
+	}
 
-            return var2.toString();
-         }
-      }
-   }
+	/**
+	 * Follow a player who is in a live match. {@code /oitc leave} drops this and returns to the lobby spawn.
+	 */
+	public static void spectate(Player watcher, Player target) {
+		if (watcher.equals(target)) {
+			watcher.sendMessage(chatManager.prefixedRawMessage("&cYou can't spectate yourself."));
+			return;
+		}
 
-   private static int winnerScore(Arena var0, String var1) {
-      if (var0.getMode() == ArenaMode.DUOS) {
-         List var2 = var0.duos().leaders();
-         return var2.isEmpty() ? 0 : ((ArenaTeam)var2.get(0)).score();
-      } else {
-         return StatsStorage.getUserStats(plugin.getServer().getPlayer(var1), StatsStorage.StatisticType.LOCAL_KILLS);
-      }
-   }
+		Arena arena = plugin.getArenaRegistry().getArena(target);
 
-   private static String formatSummaryPlaceholders(String var0, Arena var1, Player var2) {
-      String var3 = winnerLabel(var1);
-      User var4 = plugin.getUserManager().getUser(var2);
-      String var5 = var0.replace("%score%", StatsStorage.StatisticType.LOCAL_KILLS.from(var4));
-      var5 = var5.replace("%deaths%", StatsStorage.StatisticType.LOCAL_DEATHS.from(var4));
-      var5 = var5.replace("%rank%", Integer.toString(var1.getScoreboardManager().getRank(var2)));
-      var5 = var5.replace("%winner%", var3);
-      var5 = var5.replace("%winner_score%", Integer.toString(winnerScore(var1, var3)));
-      if (chatManager.isPapiEnabled()) {
-         var5 = PlaceholderAPI.setPlaceholders(var2, var5);
-      }
+		if (arena == null || !arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
+			watcher.sendMessage(chatManager.prefixedRawMessage("&c" + target.getName() + " &cisn't in a match."));
+			return;
+		}
 
-      return var5;
-   }
+		if (plugin.getUserManager().getUser(target).isSpectator()) {
+			watcher.sendMessage(chatManager.prefixedRawMessage("&c" + target.getName() + " &cis spectating, not playing."));
+			return;
+		}
 
-   static {
-      chatManager = plugin.getChatManager();
-   }
+		User user = plugin.getUserManager().getUser(watcher);
+		Arena current = plugin.getArenaRegistry().getArena(watcher);
+
+		if (current != null && current != arena && !user.isSpectator()) {
+			watcher.sendMessage(chatManager.prefixedRawMessage("&cLeave your game before spectating."));
+			return;
+		}
+
+		if (current != null && current != arena) {
+			leaveAttempt(watcher, current);
+		}
+
+		if (plugin.getArenaRegistry().getArena(watcher) != arena) {
+			enterSpectator(watcher, arena);
+		}
+
+		watcher.setGameMode(GameMode.SPECTATOR);
+		watcher.teleport(target);
+		watcher.setSpectatorTarget(target);
+		watcher.sendMessage(chatManager.prefixedRawMessage("&aSpectating &e" + target.getName() + "&a. &7/oitc leave &asends you back to spawn."));
+	}
+
+	private static void enterSpectator(Player player, Arena arena) {
+		User user = plugin.getUserManager().getUser(player);
+
+		if (plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
+			InventorySerializer.saveInventoryToFile(plugin, player);
+		}
+
+		user.cacheScoreboard();
+		arena.addPlayer(player);
+		arena.getScoreboardManager().createScoreboard(player);
+
+		player.setLevel(0);
+		player.setExp(0);
+		player.setFoodLevel(20);
+		player.getInventory().clear();
+		player.getInventory().setHeldItemSlot(0);
+		player.getInventory().setArmorContents(null);
+		player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+
+		ArenaUtils.hidePlayersOutsideTheGame(player, arena);
+
+		user.setSpectator(true);
+		user.addGameItems("leave-item", "settings-item");
+		user.resetStats();
+		user.heal();
+		player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, false));
+
+		ArenaUtils.hidePlayer(player, arena);
+		arena.getScoreboardManager().refresh();
+		ArenaUtils.refreshTab(arena);
+
+		if (!ArenaUtils.shouldHide()) {
+			return;
+		}
+
+		for (Player other : arena.getPlayers()) {
+			if (plugin.getUserManager().getUser(other).isSpectator()) {
+				PlayerUtils.hidePlayer(player, other, plugin);
+			} else {
+				PlayerUtils.showPlayer(player, other, plugin);
+			}
+		}
+	}
+
+	public static void leaveAttempt(Player player, Arena arena) {
+		leaveAttempt(player, arena, false);
+	}
+
+	public static void leaveAttempt(Player player, Arena arena, boolean quit) {
+		OITCGameLeaveAttemptEvent event = new OITCGameLeaveAttemptEvent(player, arena);
+		plugin.getServer().getPluginManager().callEvent(event);
+
+		User user = plugin.getUserManager().getUser(player);
+
+		int localKills = user.getStat(StatsStorage.StatisticType.LOCAL_KILLS);
+
+		if (localKills > user.getStat(StatsStorage.StatisticType.HIGHEST_SCORE)) {
+			user.setStat(StatsStorage.StatisticType.HIGHEST_SCORE, localKills);
+		}
+
+		plugin.getUserManager().saveAllStatistic(user);
+
+		arena.removePlayer(player);
+
+		if (arena.getArenaState() == ArenaState.IN_GAME && !user.isSpectator()) {
+			boolean last = arena.getMode() == ArenaMode.DUOS
+				? arena.duos().elimination() && !arena.getPlayers().isEmpty()
+				: arena.getPlayersLeft().size() == 1;
+
+			if (last) {
+				stopGame(false, arena);
+			}
+		}
+
+		arena.teleportToEndLocation(player);
+
+		chatManager.broadcastAction(arena, user, ActionType.LEAVE);
+
+		user.heal();
+		user.resetAttackCooldown();
+		user.setSpectator(false);
+		arena.getScoreboardManager().removeScoreboard(player);
+		arena.getGameBar().doBarAction(user, 0);
+
+		user.removeScoreboard();
+
+		player.getInventory().clear();
+		player.getInventory().setArmorContents(null);
+		player.setFoodLevel(20);
+		player.setLevel(0);
+		player.setExp(0);
+		player.setFlying(false);
+		player.setAllowFlight(false);
+		player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+		player.setFlySpeed(0.1f);
+		player.setWalkSpeed(0.2f);
+		player.setFireTicks(0);
+		// 1.8 throws if the player is not a spectator, which used to stop matches from ending.
+		if (player.getGameMode() == GameMode.SPECTATOR) {
+			player.setSpectatorTarget(null);
+		}
+		player.setGameMode(GameMode.SURVIVAL);
+		player.getInventory().setHeldItemSlot(4); // change slot to not trigger something else
+
+		if (!arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING) && arena.getPlayers().isEmpty()) {
+			arena.setArenaState(ArenaState.ENDING);
+			arena.setTimer(0);
+		}
+
+		arena.teleportToEndLocation(player);
+
+		ArenaUtils.showPlayersOutsideTheGame(player, arena);
+
+		ArrowCleanup.clear(player);
+
+		if (!quit && plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
+			InventorySerializer.loadInventory(plugin, player);
+		}
+
+		if (!quit && plugin.getConfig().getBoolean("Hub-Item.Enabled", true)) {
+			user.addGameItem("hub-item");
+		}
+
+		plugin.getUserManager().saveAllStatistic(user);
+		arena.getScoreboardManager().refresh();
+		plugin.getSignManager().updateSigns();
+	}
+
+	public static void stopGame(boolean quickStop, Arena arena) {
+		if (arena.isArenaState(ArenaState.ENDING, ArenaState.RESTARTING)) {
+			return;
+		}
+
+		// Scheduled first, so an exception anywhere below can't leave players stuck in the match.
+		scheduleEndFallback(arena, quickStop ? 2 : ArenaOption.LOBBY_ENDING_TIME.value());
+
+		OITCGameStopEvent gameStopEvent = new OITCGameStopEvent(arena, quickStop ? OITCGameStopEvent.StopReason.COMMAND : OITCGameStopEvent.StopReason.DEFAULT);
+		plugin.getServer().getPluginManager().callEvent(gameStopEvent);
+
+		arena.setArenaState(ArenaState.ENDING);
+
+		if (quickStop) {
+			arena.setTimer(2);
+			arena.broadcastMessage(chatManager.prefixedMessage("in_game.messages.admin_messages.stopped_game"));
+			return;
+		} else {
+			arena.setTimer(ArenaOption.LOBBY_ENDING_TIME.value());
+		}
+
+		arena.showPlayers();
+
+		String winnerName = winnerLabel(arena);
+		Set<UUID> winners = new HashSet<UUID>();
+
+		if (arena.getMode() == ArenaMode.DUOS) {
+			for (ArenaTeam team : arena.duos().leaders()) {
+				for (Player member : team.online()) {
+					if (!arena.getPlayers().contains(member)) {
+						continue;
+					}
+
+					if (!plugin.getUserManager().getUser(member).isSpectator()) {
+						winners.add(member.getUniqueId());
+					}
+				}
+			}
+		} else {
+			for (Player playing : arena.getPlayers()) {
+				if (winnerName.equals(playing.getName())) {
+					winners.add(playing.getUniqueId());
+				}
+			}
+		}
+
+		for (Player player : arena.getPlayers()) {
+			arena.getScoreboardManager().stopAllScoreboards();
+
+			User user = plugin.getUserManager().getUser(player);
+
+			if (winners.contains(player.getUniqueId())) {
+				user.addStat(StatsStorage.StatisticType.WINS, 1);
+				user.performReward(Reward.RewardType.WIN);
+				user.sendTitle(chatManager.message("in_game.messages.game_end_messages.titles.win"), chatManager.message("in_game.messages.game_end_messages.subtitles.win").replace("%winner%", winnerName));
+			} else {
+				user.sendTitle(chatManager.message("in_game.messages.game_end_messages.titles.lose"), chatManager.message("in_game.messages.game_end_messages.subtitles.lose").replace("%winner%", winnerName));
+
+				if (!user.isSpectator()) {
+					user.addStat(StatsStorage.StatisticType.LOSES, 1);
+					user.performReward(Reward.RewardType.LOSE);
+				}
+			}
+
+			plugin.getUserManager().saveAllStatistic(user);
+
+			player.getInventory().clear();
+
+			for (String msg : chatManager.getStringList("in_game.messages.game_end_messages.summary_message")) {
+				MiscUtils.sendCenteredMessage(player, formatSummaryPlaceholders(msg, arena, player));
+			}
+
+			if (plugin.getConfig().getBoolean("Firework-When-Game-Ends", true)) {
+				new BukkitRunnable() {
+
+					private int i = 0;
+
+					public void run() {
+						if (i == 4 || !arena.getPlayers().contains(player)) {
+							cancel();
+						}
+
+						MiscUtils.spawnRandomFirework(arena.getRandomSpawnPoint());
+						i++;
+					}
+				}.runTaskTimer(plugin, 30, 30);
+			}
+		}
+	}
+
+	/**
+	 * The arena loop normally sends everyone back when the ending timer runs out. If it didn't,
+	 * this removes them a couple of seconds later.
+	 */
+	private static void scheduleEndFallback(Arena arena, int endingDelaySeconds) {
+		long delayTicks = Math.max(1L, (endingDelaySeconds + 2L) * 20L);
+
+		plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+			if (arena.getPlayers().isEmpty()
+				|| arena.isArenaState(ArenaState.RESTARTING, ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING, ArenaState.INACTIVE)) {
+				return;
+			}
+
+			for (Player player : new HashSet<>(arena.getPlayers())) {
+				if (player.isOnline()) {
+					leaveAttempt(player, arena);
+				} else {
+					arena.removePlayer(player);
+				}
+			}
+
+			arena.setArenaState(ArenaState.RESTARTING);
+		}, delayTicks);
+	}
+
+	private static int teamSize(Arena arena) {
+		return arena.getMode() == ArenaMode.DUOS ? 2 : 1;
+	}
+
+	private static String winnerLabel(Arena arena) {
+		if (arena.getMode() != ArenaMode.DUOS) {
+			return arena.getScoreboardManager().getTopPlayerName(0);
+		}
+
+		List<ArenaTeam> leaders = arena.duos().leaders();
+
+		if (leaders.isEmpty()) {
+			return "Nobody";
+		}
+
+		StringBuilder builder = new StringBuilder();
+
+		for (int i = 0; i < leaders.size(); i++) {
+			if (i > 0) {
+				builder.append(ChatColor.GRAY).append(", ");
+			}
+
+			builder.append(arena.duos().label(leaders.get(i)));
+		}
+
+		return builder.toString();
+	}
+
+	private static int winnerScore(Arena arena, String winnerName) {
+		if (arena.getMode() == ArenaMode.DUOS) {
+			List<ArenaTeam> leaders = arena.duos().leaders();
+			return leaders.isEmpty() ? 0 : leaders.get(0).score();
+		}
+
+		return StatsStorage.getUserStats(plugin.getServer().getPlayer(winnerName), StatsStorage.StatisticType.LOCAL_KILLS);
+	}
+
+	private static String formatSummaryPlaceholders(String msg, Arena arena, Player player) {
+		String formatted = msg;
+		String winnerName = winnerLabel(arena);
+
+		User user = plugin.getUserManager().getUser(player);
+		formatted = formatted.replace("%score%", StatsStorage.StatisticType.LOCAL_KILLS.from(user));
+		formatted = formatted.replace("%deaths%", StatsStorage.StatisticType.LOCAL_DEATHS.from(user));
+		formatted = formatted.replace("%rank%", Integer.toString(arena.getScoreboardManager().getRank(player)));
+		formatted = formatted.replace("%winner%", winnerName);
+		formatted = formatted.replace("%winner_score%", Integer.toString(winnerScore(arena, winnerName)));
+
+		if (chatManager.isPapiEnabled()) {
+			formatted = PlaceholderAPI.setPlaceholders(player, formatted);
+		}
+
+		return formatted;
+	}
 }

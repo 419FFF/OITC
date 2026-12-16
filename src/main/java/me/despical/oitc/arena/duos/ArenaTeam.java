@@ -1,95 +1,108 @@
 package me.despical.oitc.arena.duos;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Two players, one color, one shared score.
+ */
 public final class ArenaTeam {
-   static final int SIZE = 2;
-   private final TeamColor color;
-   private final List<UUID> members = new ArrayList();
-   private int banked;
 
-   ArenaTeam(TeamColor color) {
-      this.color = color;
-   }
+	static final int SIZE = 2;
 
-   public TeamColor color() {
-      return this.color;
-   }
+	private final TeamColor color;
+	private final List<UUID> members = new ArrayList<UUID>();
+	private int banked;
 
-   public int size() {
-      return this.members.size();
-   }
+	ArenaTeam(TeamColor color) {
+		this.color = color;
+	}
 
-   public boolean full() {
-      return this.members.size() >= 2;
-   }
+	public TeamColor color() {
+		return color;
+	}
 
-   public boolean contains(UUID id) {
-      return this.members.contains(id);
-   }
+	public int size() {
+		return members.size();
+	}
 
-   void add(UUID id) {
-      if (!this.members.contains(id) && this.members.size() < 2) {
-         this.members.add(id);
-      }
+	public boolean full() {
+		return members.size() >= SIZE;
+	}
 
-   }
+	public boolean contains(UUID id) {
+		return members.contains(id);
+	}
 
-   void remove(Player player) {
-      this.remove(player, true);
-   }
+	void add(UUID id) {
+		if (!members.contains(id) && members.size() < SIZE) {
+			members.add(id);
+		}
+	}
 
-   void remove(Player player, boolean bank) {
-      if (this.members.remove(player.getUniqueId()) && bank) {
-         this.banked += StatsStorage.getUserStats(player, StatsStorage.StatisticType.LOCAL_KILLS);
-      }
+	/**
+	 * Drops the player and keeps the points they already scored.
+	 */
+	void remove(Player player) {
+		remove(player, true);
+	}
 
-   }
+	/**
+	 * @param bank keep this player's points on the team after they go. Switching teams must not bank,
+	 *             or the same kills would count on both teams.
+	 */
+	void remove(Player player, boolean bank) {
+		if (members.remove(player.getUniqueId()) && bank) {
+			banked += StatsStorage.getUserStats(player, StatsStorage.StatisticType.LOCAL_KILLS);
+		}
+	}
 
-   void clear() {
-      this.members.clear();
-      this.banked = 0;
-   }
+	void clear() {
+		members.clear();
+		banked = 0;
+	}
 
-   public int score() {
-      int total = this.banked;
+	public int score() {
+		int total = banked;
 
-      for(UUID id : this.members) {
-         Player player = Bukkit.getPlayer(id);
-         if (player != null) {
-            total += StatsStorage.getUserStats(player, StatsStorage.StatisticType.LOCAL_KILLS);
-         }
-      }
+		for (UUID id : members) {
+			Player player = Bukkit.getPlayer(id);
 
-      return total;
-   }
+			if (player != null) {
+				total += StatsStorage.getUserStats(player, StatsStorage.StatisticType.LOCAL_KILLS);
+			}
+		}
 
-   public boolean present(Arena arena) {
-      for(Player player : this.online()) {
-         if (arena.getPlayersLeft().contains(player)) {
-            return true;
-         }
-      }
+		return total;
+	}
 
-      return false;
-   }
+	public boolean present(Arena arena) {
+		for (Player player : online()) {
+			if (arena.getPlayersLeft().contains(player)) {
+				return true;
+			}
+		}
 
-   public List<Player> online() {
-      List<Player> players = new ArrayList();
+		return false;
+	}
 
-      for(UUID id : this.members) {
-         Player player = Bukkit.getPlayer(id);
-         if (player != null && player.isOnline()) {
-            players.add(player);
-         }
-      }
+	public List<Player> online() {
+		List<Player> players = new ArrayList<Player>();
 
-      return players;
-   }
+		for (UUID id : members) {
+			Player player = Bukkit.getPlayer(id);
+
+			if (player != null && player.isOnline()) {
+				players.add(player);
+			}
+		}
+
+		return players;
+	}
 }

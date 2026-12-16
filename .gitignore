@@ -1,9 +1,11 @@
-/build/
-/old-source-do-not-build/
-/10.31/
-/libs/
-/.github/
 /.idea/
 /out/
+/generated/
+/lib/
 *.iml
-*.log
+/minecraft/
+/target/
+.classpath
+.project
+.settings
+/bin/

@@ -1,23 +1,40 @@
+/*
+ * OITC - Kill your opponents and reach 25 points to win!
+ * Copyright (C) 2024 Despical
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package me.despical.oitc;
 
-import java.io.File;
+import me.despical.commandframework.CommandFramework;
+import me.despical.commons.scoreboard.ScoreboardLib;
+import me.despical.commons.serializer.InventorySerializer;
+import me.despical.commons.util.Collections;
+import me.despical.commons.util.UpdateChecker;
 import me.despical.oitc.addons.AddonManager;
-import me.despical.oitc.addons.OitcAchievements;
 import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaRegistry;
 import me.despical.oitc.arena.ArenaUtils;
-import me.despical.oitc.arena.TabFormat;
 import me.despical.oitc.arena.duos.TeamSelector;
 import me.despical.oitc.arena.selector.ArenaSelectorGUI;
+import me.despical.oitc.handlers.lobby.LobbyListener;
+import me.despical.oitc.handlers.lobby.LobbyManager;
 import me.despical.oitc.command.AdminCommands;
-import me.despical.oitc.command.CommandFramework;
 import me.despical.oitc.command.PlayerCommands;
 import me.despical.oitc.command.SpawnCommands;
-import me.despical.oitc.commons.scoreboard.ScoreboardLib;
-import me.despical.oitc.commons.serializer.InventorySerializer;
-import me.despical.oitc.commons.util.Collections;
-import me.despical.oitc.commons.util.UpdateChecker;
 import me.despical.oitc.events.EventListener;
 import me.despical.oitc.handlers.BungeeManager;
 import me.despical.oitc.handlers.ChatManager;
@@ -26,8 +43,6 @@ import me.despical.oitc.handlers.PermissionsManager;
 import me.despical.oitc.handlers.PlaceholderManager;
 import me.despical.oitc.handlers.items.GameItemManager;
 import me.despical.oitc.handlers.language.LanguageManager;
-import me.despical.oitc.handlers.lobby.LobbyListener;
-import me.despical.oitc.handlers.lobby.LobbyManager;
 import me.despical.oitc.handlers.lobby.LogoutLocation;
 import me.despical.oitc.handlers.rewards.RewardsFactory;
 import me.despical.oitc.handlers.sign.SignManager;
@@ -35,256 +50,291 @@ import me.despical.oitc.user.User;
 import me.despical.oitc.user.UserManager;
 import me.despical.oitc.user.data.AbstractDatabase;
 import me.despical.oitc.user.data.MySQLStatistics;
-import me.despical.oitc.util.bukkit.Metrics;
-import me.despical.oitc.util.charts.SimplePie;
+import org.bstats.bukkit.Metrics;
+import org.bstats.charts.SimplePie;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.File;
+
+/**
+ * @author Despical
+ * <p>
+ * Created at 02.07.2020
+ */
 public class Main extends JavaPlugin {
-   private ArenaRegistry arenaRegistry;
-   private ArenaSelectorGUI arenaSelectorGUI;
-   private LobbyManager lobbyManager;
-   private BungeeManager bungeeManager;
-   private RewardsFactory rewardsFactory;
-   private SignManager signManager;
-   private ConfigPreferences configPreferences;
-   private ChatManager chatManager;
-   private AddonManager addonManager;
-   private UserManager userManager;
-   private PermissionsManager permissionsManager;
-   private GameItemManager gameItemManager;
-   private LanguageManager languageManager;
-   private CommandFramework commandFramework;
 
-   public void onEnable() {
-      if (!this.supportedServer()) {
-         this.getLogger().severe("OITC requires Spigot 1.8. Detected Bukkit version " + Bukkit.getBukkitVersion() + ".");
-         this.getServer().getPluginManager().disablePlugin(this);
-      } else {
-         this.initializeClasses();
-         this.checkUpdate();
-         this.getLogger().info("Initialization finished.");
-         this.getLogger().info("Join our Discord server: https://discord.gg/uXVU8jmtpU");
-      }
-   }
+	private ArenaRegistry arenaRegistry;
+	private ArenaSelectorGUI arenaSelectorGUI;
+	private LobbyManager lobbyManager;
+	private BungeeManager bungeeManager;
+	private RewardsFactory rewardsFactory;
+	private SignManager signManager;
+	private ConfigPreferences configPreferences;
+	private ChatManager chatManager;
+	private AddonManager addonManager;
+	private UserManager userManager;
+	private PermissionsManager permissionsManager;
+	private GameItemManager gameItemManager;
+	private LanguageManager languageManager;
+	private CommandFramework commandFramework;
 
-   private boolean supportedServer() {
-      String version = Bukkit.getBukkitVersion();
-      if (!version.startsWith("1.8.8") && !version.startsWith("1.8.9")) {
-         return false;
-      } else {
-         try {
-            Class.forName("org.bukkit.entity.Player$Spigot");
-            return true;
-         } catch (ClassNotFoundException var3) {
-            return false;
-         }
-      }
-   }
+	@Override
+	public void onEnable() {
+		if (!supportedServer()) {
+			getLogger().severe("OITC requires Spigot 1.8. Detected Bukkit version " + Bukkit.getBukkitVersion() + ".");
+			getServer().getPluginManager().disablePlugin(this);
+			return;
+		}
 
-   public void onDisable() {
-      if (this.arenaRegistry != null) {
-         this.saveAllUserStatistics();
+		initializeClasses();
+		checkUpdate();
 
-         for(Arena arena : this.arenaRegistry.getArenas()) {
-            arena.getScoreboardManager().stopAllScoreboards();
+		getLogger().info("Initialization finished.");
+		getLogger().info("Join our Discord server: https://discord.gg/uXVU8jmtpU");
+	}
 
-            for(Player player : arena.getPlayers()) {
-               User user = this.userManager.getUser(player);
-               user.resetAttackCooldown();
-               arena.teleportToEndLocation(player);
-               LogoutLocation.apply(player, arena.getEndLocation());
-               arena.getGameBar().doBarAction(user, 0);
-               arena.getScoreboardManager().removeScoreboard(player);
-               user.removeScoreboard();
-               player.setPlayerListName((String)null);
-               player.setFlySpeed(0.1F);
-               player.setWalkSpeed(0.2F);
-               player.getInventory().clear();
-               player.getInventory().setArmorContents((ItemStack[])null);
-               player.getActivePotionEffects().forEach((effect) -> player.removePotionEffect(effect.getType()));
-               if (this.configPreferences.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
-                  InventorySerializer.loadInventory(this, player);
-               }
-            }
+	private boolean supportedServer() {
+		String version = Bukkit.getBukkitVersion();
+		if (!(version.startsWith("1.8.8") || version.startsWith("1.8.9"))) {
+			return false;
+		}
 
-            arena.teleportAllToEndLocation();
-         }
+		try {
+			Class.forName("org.bukkit.entity.Player$Spigot");
+			return true;
+		} catch (ClassNotFoundException exception) {
+			return false;
+		}
+	}
 
-         if (this.lobbyManager != null && this.lobbyManager.isSet()) {
-            Location lobby = this.lobbyManager.getLobbyLocation();
+	@Override
+	public void onDisable() {
+		if (arenaRegistry == null) {
+			return;
+		}
 
-            for(Player player : this.getServer().getOnlinePlayers()) {
-               player.teleport(lobby);
-               LogoutLocation.apply(player, lobby);
-            }
-         }
+		saveAllUserStatistics();
+		
+		for (Arena arena : arenaRegistry.getArenas()) {
+			arena.getScoreboardManager().stopAllScoreboards();
 
-      }
-   }
+			for (Player player : arena.getPlayers()) {
+				User user = userManager.getUser(player);
+				user.resetAttackCooldown();
 
-   private void initializeClasses() {
-      this.setupConfigurationFiles();
-      this.configPreferences = new ConfigPreferences(this);
-      this.chatManager = new ChatManager(this);
-      this.lobbyManager = new LobbyManager(this);
-      new LobbyListener(this);
-      new ClearWeather(this);
-      this.addonManager = new AddonManager(this);
-      this.addonManager.register(new OitcAchievements(this));
-      this.languageManager = new LanguageManager(this);
-      this.userManager = new UserManager(this);
-      this.signManager = new SignManager(this);
-      this.arenaRegistry = new ArenaRegistry(this);
-      this.arenaSelectorGUI = new ArenaSelectorGUI(this);
-      this.signManager.loadSigns();
-      this.rewardsFactory = new RewardsFactory(this);
-      this.permissionsManager = new PermissionsManager(this);
-      this.gameItemManager = new GameItemManager(this);
-      this.commandFramework = new CommandFramework(this);
-      if (this.configPreferences.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
-         this.bungeeManager = new BungeeManager(this);
-      }
+				arena.teleportToEndLocation(player);
+				LogoutLocation.apply(player, arena.getEndLocation());
+				arena.getGameBar().doBarAction(user, 0);
+				arena.getScoreboardManager().removeScoreboard(player);
+				user.removeScoreboard();
+				player.setPlayerListName(null);
 
-      if (this.chatManager.isPapiEnabled()) {
-         new PlaceholderManager(this);
-      }
+				player.setFlySpeed(.1F);
+				player.setWalkSpeed(.2F);
+				player.getInventory().clear();
+				player.getInventory().setArmorContents(null);
+				player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
 
-      ScoreboardLib.setPluginInstance(this);
-      new TeamSelector(this);
-      EventListener.registerEvents(this);
-      User.cooldownHandlerTask();
-      this.startPluginMetrics();
-      new AdminCommands();
-      new PlayerCommands();
-      new SpawnCommands();
-      this.getServer().getScheduler().runTaskTimer(this, () -> this.getServer().getOnlinePlayers().forEach(ArenaUtils::updateNameTagsVisibility), 60L, 140L);
-   }
+				if (configPreferences.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
+					InventorySerializer.loadInventory(this, player);
+				}
+			}
 
-   private void startPluginMetrics() {
-      Metrics metrics = new Metrics(this, 8118);
-      metrics.addCustomChart(new SimplePie("database_enabled", () -> String.valueOf(this.configPreferences.getOption(ConfigPreferences.Option.DATABASE_ENABLED))));
-      metrics.addCustomChart(new SimplePie("bungeecord_hooked", () -> String.valueOf(this.configPreferences.getOption(ConfigPreferences.Option.BUNGEE_ENABLED))));
-      metrics.addCustomChart(new SimplePie("update_notifier", () -> String.valueOf(this.configPreferences.getOption(ConfigPreferences.Option.UPDATE_NOTIFIER_ENABLED))));
-   }
+			arena.teleportAllToEndLocation();
+		}
 
-   private void checkUpdate() {
-      if (this.getOption(ConfigPreferences.Option.UPDATE_NOTIFIER_ENABLED)) {
-         UpdateChecker.init(this, 81185).onNewUpdate((result) -> this.getLogger().info("Found a new version available: v" + result.getNewestVersion()));
-      }
-   }
+		if (lobbyManager != null && lobbyManager.isSet()) {
+			Location lobby = lobbyManager.getLobbyLocation();
 
-   private void setupConfigurationFiles() {
-      this.saveDefaultConfig();
-      Collections.streamOf("arenas", "bungee", "rewards", "stats", "items", "mysql", "messages", "lobby", "arena_selector").filter((name) -> !(new File(this.getDataFolder(), name + ".yml")).exists()).forEach((name) -> this.saveResource(name + ".yml", false));
-      TabFormat.install(this);
-   }
+			for (Player player : getServer().getOnlinePlayers()) {
+				player.teleport(lobby);
+				LogoutLocation.apply(player, lobby);
+			}
+		}
+	}
+	
+	private void initializeClasses() {
+		setupConfigurationFiles();
 
-   public @NotNull RewardsFactory getRewardsFactory() {
-      return this.rewardsFactory;
-   }
+		configPreferences = new ConfigPreferences(this);
+		chatManager = new ChatManager(this);
+		lobbyManager = new LobbyManager(this);
+		new LobbyListener(this);
+		new ClearWeather(this);
+		addonManager = new AddonManager(this);
+		addonManager.register(new me.despical.oitc.addons.OitcAchievements(this));
+		languageManager = new LanguageManager(this);
+		userManager = new UserManager(this);
+		signManager = new SignManager(this);
+		arenaRegistry = new ArenaRegistry(this);
+		arenaSelectorGUI = new ArenaSelectorGUI(this);
+		signManager.loadSigns();
+		rewardsFactory = new RewardsFactory(this);
+		permissionsManager = new PermissionsManager(this);
+		gameItemManager = new GameItemManager(this);
+		commandFramework = new CommandFramework(this);
 
-   public @NotNull BungeeManager getBungeeManager() {
-      return this.bungeeManager;
-   }
+		if (configPreferences.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) bungeeManager = new BungeeManager(this);
+		if (chatManager.isPapiEnabled()) new PlaceholderManager(this);
 
-   public SignManager getSignManager() {
-      return this.signManager;
-   }
+		ScoreboardLib.setPluginInstance(this);
+		new TeamSelector(this);
+		EventListener.registerEvents(this);
+		User.cooldownHandlerTask();
 
-   public @NotNull ChatManager getChatManager() {
-      return this.chatManager;
-   }
+		startPluginMetrics();
 
-   public @NotNull AddonManager getAddonManager() {
-      return this.addonManager;
-   }
+		new AdminCommands();
+		new PlayerCommands();
+		new SpawnCommands();
 
-   public @NotNull UserManager getUserManager() {
-      return this.userManager;
-   }
+		getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(ArenaUtils::updateNameTagsVisibility), 60, 140);
+	}
 
-   public @NotNull PermissionsManager getPermissionsManager() {
-      return this.permissionsManager;
-   }
+	private void startPluginMetrics() {
+		Metrics metrics = new Metrics(this, 8118);
 
-   public @NotNull GameItemManager getGameItemManager() {
-      return this.gameItemManager;
-   }
+		metrics.addCustomChart(new SimplePie("database_enabled", () -> String.valueOf(configPreferences.getOption(ConfigPreferences.Option.DATABASE_ENABLED))));
+		metrics.addCustomChart(new SimplePie("bungeecord_hooked", () -> String.valueOf(configPreferences.getOption(ConfigPreferences.Option.BUNGEE_ENABLED))));
+		metrics.addCustomChart(new SimplePie("update_notifier", () -> String.valueOf(configPreferences.getOption(ConfigPreferences.Option.UPDATE_NOTIFIER_ENABLED))));
+	}
+	
+	private void checkUpdate() {
+		if (!getOption(ConfigPreferences.Option.UPDATE_NOTIFIER_ENABLED)) {
+			return;
+		}
 
-   public @NotNull CommandFramework getCommandFramework() {
-      return this.commandFramework;
-   }
+		UpdateChecker.init(this, 81185).onNewUpdate(result -> getLogger().info("Found a new version available: v" + result.getNewestVersion()));
+	}
 
-   public @NotNull ArenaRegistry getArenaRegistry() {
-      return this.arenaRegistry;
-   }
+	private void setupConfigurationFiles() {
+		saveDefaultConfig();
 
-   public @NotNull LobbyManager getLobbyManager() {
-      return this.lobbyManager;
-   }
+		Collections.streamOf("arenas", "bungee", "rewards", "stats", "items", "mysql", "messages", "lobby", "arena_selector").filter(name -> !new File(getDataFolder(),name + ".yml").exists()).forEach(name -> saveResource(name + ".yml", false));
+		me.despical.oitc.arena.TabFormat.install(this);
+	}
 
-   public @NotNull ArenaSelectorGUI getArenaSelectorGUI() {
-      return this.arenaSelectorGUI;
-   }
+	@NotNull
+	public RewardsFactory getRewardsFactory() {
+		return rewardsFactory;
+	}
 
-   public @NotNull LanguageManager getLanguageManager() {
-      return this.languageManager;
-   }
+	@NotNull
+	public BungeeManager getBungeeManager() {
+		return bungeeManager;
+	}
 
-   public boolean getOption(ConfigPreferences.Option option) {
-      return this.configPreferences.getOption(option);
-   }
+	public SignManager getSignManager() {
+		return signManager;
+	}
 
-   public void reload() {
-      this.reloadConfig();
-      this.configPreferences.reload();
-      this.chatManager.reload();
-      this.permissionsManager.loadPermissions();
-      this.gameItemManager.reloadItems();
-      this.addonManager.reload();
-      this.rewardsFactory.reload();
-      if (this.lobbyManager != null) {
-         this.lobbyManager.reload();
-      }
+	@NotNull
+	public ChatManager getChatManager() {
+		return chatManager;
+	}
 
-      if (this.arenaSelectorGUI != null) {
-         this.arenaSelectorGUI.reload();
-      }
+	@NotNull
+	public AddonManager getAddonManager() {
+		return addonManager;
+	}
 
-   }
+	@NotNull
+	public UserManager getUserManager() {
+		return userManager;
+	}
 
-   private void saveAllUserStatistics() {
-      AbstractDatabase userDatabase = this.userManager.getDatabase();
+	@NotNull
+	public PermissionsManager getPermissionsManager() {
+		return permissionsManager;
+	}
 
-      for(User user : this.userManager.getUsers()) {
-         if (userDatabase instanceof MySQLStatistics) {
-            MySQLStatistics mysqlManager = (MySQLStatistics)userDatabase;
-            StringBuilder builder = new StringBuilder(" SET ");
+	@NotNull
+	public GameItemManager getGameItemManager() {
+		return gameItemManager;
+	}
 
-            for(StatsStorage.StatisticType stat : StatsStorage.StatisticType.values()) {
-               if (stat.isPersistent()) {
-                  int value = user.getStat(stat);
-                  String name = stat.getName();
-                  if (builder.toString().equalsIgnoreCase(" SET ")) {
-                     builder.append(name).append("=").append(value);
-                  }
+	@NotNull
+	public CommandFramework getCommandFramework() {
+		return commandFramework;
+	}
 
-                  builder.append(", ").append(name).append("=").append(value);
-               }
-            }
+	@NotNull
+	public ArenaRegistry getArenaRegistry() {
+		return arenaRegistry;
+	}
 
-            String update = builder.toString();
-            mysqlManager.getDatabase().executeUpdate(String.format("UPDATE %s%s WHERE UUID='%s';", mysqlManager.getTableName(), update, user.getUniqueId().toString()));
-         } else {
-            userDatabase.saveAllStatistic(user);
-         }
-      }
+	@NotNull
+	public LobbyManager getLobbyManager() {
+		return lobbyManager;
+	}
 
-      userDatabase.shutdown();
-   }
+	@NotNull
+	public ArenaSelectorGUI getArenaSelectorGUI() {
+		return arenaSelectorGUI;
+	}
+
+	@SuppressWarnings("unused")
+	@NotNull
+	public LanguageManager getLanguageManager() {
+		return languageManager;
+	}
+
+	public boolean getOption(ConfigPreferences.Option option) {
+		return configPreferences.getOption(option);
+	}
+
+	public void reload() {
+		this.reloadConfig();
+		this.configPreferences.reload();
+		this.chatManager.reload();
+		this.permissionsManager.loadPermissions();
+		this.gameItemManager.reloadItems();
+		this.addonManager.reload();
+		this.rewardsFactory.reload();
+
+		if (lobbyManager != null) {
+			lobbyManager.reload();
+		}
+
+		if (arenaSelectorGUI != null) {
+			arenaSelectorGUI.reload();
+		}
+	}
+
+	private void saveAllUserStatistics() {
+		AbstractDatabase userDatabase = userManager.getDatabase();
+
+		for (User user : userManager.getUsers()) {
+			if (userDatabase instanceof MySQLStatistics) {
+				MySQLStatistics mysqlManager = (MySQLStatistics) userDatabase;
+				StringBuilder builder = new StringBuilder(" SET ");
+
+				for (StatsStorage.StatisticType stat : StatsStorage.StatisticType.values()) {
+					if (!stat.isPersistent()) continue;
+
+					int value = user.getStat(stat);
+					String name = stat.getName();
+
+					if (builder.toString().equalsIgnoreCase(" SET ")) {
+						builder.append(name).append("=").append(value);
+					}
+
+					builder.append(", ").append(name).append("=").append(value);
+				}
+
+				String update = builder.toString();
+
+				mysqlManager.getDatabase().executeUpdate(String.format("UPDATE %s%s WHERE UUID='%s';", mysqlManager.getTableName(), update, user.getUniqueId().toString()));
+				continue;
+			}
+
+			userDatabase.saveAllStatistic(user);
+		}
+
+		userDatabase.shutdown();
+	}
 }
