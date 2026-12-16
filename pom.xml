@@ -37,6 +37,11 @@
 	</issueManagement>
 
 	<repositories>
+		<!-- For bungeecord-chat 1.8-SNAPSHOT, which is no longer published anywhere -->
+		<repository>
+			<id>project-libs</id>
+			<url>file://${project.basedir}/libs/maven</url>
+		</repository>
 		<repository>
 			<id>spigot-repo</id>
 			<url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>

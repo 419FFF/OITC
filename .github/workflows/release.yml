@@ -1,0 +1,31 @@
+name: Release
+
+# Push a tag like v2.7.9-slop.2 and this builds the plugin and publishes it as a release.
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+      - name: Build
+        run: mvn -B clean package -DskipTests -Dmaven.javadoc.skip=true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp target/one-in-the-chamber-2.7.9.jar "one-in-the-chamber-${TAG#v}.jar"
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git tag -l --format='%(contents:body)' "$TAG" > notes.md
+          gh release create "$TAG" "one-in-the-chamber-${TAG#v}.jar" --title "OITC ${TAG#v}" --notes-file notes.md --verify-tag
