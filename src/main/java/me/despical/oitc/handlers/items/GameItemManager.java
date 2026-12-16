@@ -1,28 +1,15 @@
-/*
- * OITC - Kill your opponents and reach 25 points to win!
- * Copyright (C) 2024 Despical
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <http://www.gnu.org/licenses/>.
- */
-
 package me.despical.oitc.handlers.items;
 
-import me.despical.commons.compat.XMaterial;
-import me.despical.commons.configuration.ConfigUtils;
-import me.despical.commons.number.NumberUtils;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import me.despical.oitc.Main;
 import me.despical.oitc.arena.Arena;
+import me.despical.oitc.commons.compat.XMaterial;
+import me.despical.oitc.commons.configuration.ConfigUtils;
+import me.despical.oitc.commons.number.NumberUtils;
 import me.despical.oitc.util.Utils;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -30,110 +17,116 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
-
-/**
- * @author Despical
- * <p>
- * Created at 02.07.2020
- */
 public class GameItemManager {
+   private final Main plugin;
+   private final GameItem arrowItem;
+   private final Map<String, List<GameItem>> kits;
+   private final Map<String, GameItem> gameItems;
 
-	private final Main plugin;
-	private final GameItem arrowItem;
-	private final Map<String, List<GameItem>> kits;
-	private final Map<String, GameItem> gameItems;
+   public GameItemManager(Main plugin) {
+      this.plugin = plugin;
+      this.arrowItem = new GameItem("&7Arrow", "ARROW", 7, new ArrayList(), new ArrayList());
+      this.kits = new HashMap();
+      this.gameItems = new HashMap();
+      this.registerItems();
+   }
 
-	public GameItemManager(final Main plugin) {
-		this.plugin = plugin;
-		this.arrowItem = new GameItem("&7Arrow", "ARROW", 7, new ArrayList<>(), new ArrayList<>());
-		this.kits = new HashMap<>();
-		this.gameItems = new HashMap<>();
-		this.registerItems();
-	}
+   public GameItem getGameItem(String id) {
+      return (GameItem)this.gameItems.get(id);
+   }
 
-	public GameItem getGameItem(final String id) {
-		return this.gameItems.get(id);
-	}
+   public void giveKit(Player player, Arena arena) {
+      if (player != null) {
+         player.getInventory().clear();
+         String kitId = this.kits.containsKey(arena.getId()) ? arena.getId() : "default";
+         ((List<GameItem>)this.kits.get(kitId)).forEach((item) -> Utils.addItem(player, item.getItemStack(), item.getSlot()));
+         player.updateInventory();
+      }
+   }
 
-	public void giveKit(Player player, Arena arena) {
-		if (player == null) return;
+   public void giveArrow(Player player, Arena arena) {
+      String kitId = this.kits.containsKey(arena.getId()) ? arena.getId() : "default";
+      Material arrowMaterial = XMaterial.ARROW.parseMaterial();
+      GameItem arrow = (GameItem)((List<GameItem>)this.kits.get(kitId)).stream().filter((item) -> item.getItemStack().getType() == arrowMaterial).findFirst().orElse(this.arrowItem);
+      Utils.addItem(player, arrow.getItemStack(), arrow.getSlot());
+   }
 
-		player.getInventory().clear();
+   public void reloadItems() {
+      this.gameItems.clear();
+      this.registerItems();
+   }
 
-		String kitId = kits.containsKey(arena.getId()) ? arena.getId() : "default";
-		kits.get(kitId).forEach(item -> Utils.addItem(player, item.getItemStack(), item.getSlot()));
+   public void renameKit(String from, String to) {
+      if (from != null && to != null && !from.equals(to)) {
+         List<GameItem> moved = (List)this.kits.remove(from);
+         if (moved != null) {
+            this.kits.put(to, moved);
+         }
 
-		player.updateInventory();
-	}
+         FileConfiguration config = ConfigUtils.getConfig(this.plugin, "items");
+         ConfigurationSection kitsSection = config.getConfigurationSection("kits");
+         if (kitsSection != null && kitsSection.isConfigurationSection(from)) {
+            if (kitsSection.isConfigurationSection(to)) {
+               kitsSection.set(to, (Object)null);
+            }
 
-	public void giveArrow(Player player, Arena arena) {
-		String kitId = kits.containsKey(arena.getId()) ? arena.getId() : "default";
-		Material arrowMaterial = XMaterial.ARROW.parseMaterial();
-		GameItem arrow = kits.get(kitId).stream().filter(item -> item.getItemStack().getType() == arrowMaterial).findFirst().orElse(arrowItem);
+            copySection(kitsSection.getConfigurationSection(from), kitsSection.createSection(to));
+            kitsSection.set(from, (Object)null);
+            ConfigUtils.saveConfig(this.plugin, config, "items");
+         }
+      }
+   }
 
-		Utils.addItem(player, arrow.getItemStack(), arrow.getSlot());
-	}
+   private static void copySection(ConfigurationSection from, ConfigurationSection to) {
+      for(String key : from.getKeys(false)) {
+         if (from.isConfigurationSection(key)) {
+            copySection(from.getConfigurationSection(key), to.createSection(key));
+         } else {
+            to.set(key, from.get(key));
+         }
+      }
 
-	public void reloadItems() {
-		this.gameItems.clear();
-		this.registerItems();
-	}
+   }
 
-	private void registerItems() {
-		final FileConfiguration config = ConfigUtils.getConfig(plugin, "items");
+   private void registerItems() {
+      FileConfiguration config = ConfigUtils.getConfig(this.plugin, "items");
+      ConfigurationSection section = config.getConfigurationSection("items");
+      if (section == null) {
+         this.plugin.getLogger().warning("Couldn't find 'items' section in items.yml, delete file to regenerate it!");
+      } else {
+         for(String id : section.getKeys(false)) {
+            String path = String.format("items.%s.", id);
+            GameItem gameItem = new GameItem(config.getString(path + "name"), config.getString(path + "material"), config.getInt(path + "slot"), config.getStringList(path + "lore"), config.getStringList(path + "actions"));
+            this.gameItems.put(id, gameItem);
+         }
+      }
 
-		items:
-		{
-			final ConfigurationSection section = config.getConfigurationSection("items");
+      section = config.getConfigurationSection("kits");
+      if (section == null) {
+         this.plugin.getLogger().warning("Couldn't find 'kits' section in items.yml, delete file to regenerate it!");
+      } else {
+         for(String arenaId : section.getKeys(false)) {
+            ConfigurationSection itemSection = config.getConfigurationSection(String.format("kits.%s.", arenaId));
+            if (itemSection != null) {
+               List<GameItem> kitItems = new ArrayList();
 
-			if (section == null) {
-				plugin.getLogger().warning("Couldn't find 'items' section in items.yml, delete file to regenerate it!");
-				break items;
-			}
+               for(String slotPath : itemSection.getKeys(false)) {
+                  String path = String.format("kits.%s.%s.", arenaId, slotPath);
+                  int slot = NumberUtils.getInt(slotPath, -1);
+                  if (slot == -1) {
+                     this.plugin.getLogger().warning("Keys under 'arena id' must be an integer that represents slots!");
+                     return;
+                  }
 
-			for (final String id : section.getKeys(false)) {
-				final String path = String.format("items.%s.", id);
-				final GameItem gameItem = new GameItem(config.getString(path + "name"), config.getString(path + "material"), config.getInt(path + "slot"), config.getStringList(path + "lore"), config.getStringList(path + "actions"));
+                  Map<Enchantment, Integer> enchants = (Map)config.getStringList(path + "enchantments").stream().collect(Collectors.toMap((value) -> Enchantment.getByName(value.split(":")[0]), (value) -> NumberUtils.getInt(value.split(":")[1], 1)));
+                  GameItem gameItem = new GameItem(config.getString(path + "name"), config.getString(path + "material"), slot, config.getStringList(path + "lore"), enchants);
+                  kitItems.add(gameItem);
+               }
 
-				this.gameItems.put(id, gameItem);
-			}
-		}
+               this.kits.put(arenaId, kitItems);
+            }
+         }
 
-		final ConfigurationSection section = config.getConfigurationSection("kits");
-
-		if (section == null) {
-			plugin.getLogger().warning("Couldn't find 'kits' section in items.yml, delete file to regenerate it!");
-			return;
-		}
-
-		for (final String arenaId : section.getKeys(false)) {
-			ConfigurationSection itemSection = config.getConfigurationSection(String.format("kits.%s.", arenaId));
-
-			if (itemSection == null) continue;
-
-			List<GameItem> kitItems = new ArrayList<>();
-
-			for (final String slotPath : itemSection.getKeys(false)) {
-				final String path = String.format("kits.%s.%s.", arenaId, slotPath);
-				final int slot = NumberUtils.getInt(slotPath, -1);
-
-				if (slot == -1) {
-					plugin.getLogger().warning("Keys under 'arena id' must be an integer that represents slots!");
-					return;
-				}
-
-				final Map<Enchantment, Integer> enchants = config.getStringList(path + "enchantments").stream().collect(Collectors.toMap(value -> Enchantment.getByName(value.split(":")[0]), value -> NumberUtils.getInt(value.split(":")[1], 1)));
-				final GameItem gameItem = new GameItem(config.getString(path + "name"), config.getString(path + "material"), slot, config.getStringList(path + "lore"), enchants);
-
-				kitItems.add(gameItem);
-			}
-
-			kits.put(arenaId, kitItems);
-		}
-	}
+      }
+   }
 }

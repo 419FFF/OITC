@@ -1,4 +1,15 @@
 items:
+  hub-item:
+    name: "&c&lReturn to Hub &7(Right Click)"
+    material: BED
+    slot: 8
+    lore:
+      - "&7Right-click to return to the hub!"
+    actions:
+      - "RIGHT_CLICK_BLOCK"
+      - "RIGHT_CLICK_AIR"
+      - "LEFT_CLICK_BLOCK"
+      - "LEFT_CLICK_AIR"
   leave-item:
     name: "&c&lReturn to Lobby &7(Right Click)"
     material: BED

@@ -1,198 +1,213 @@
-/*
- * OITC - Kill your opponents and reach 25 points to win!
- * Copyright (C) 2024 Despical
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <http://www.gnu.org/licenses/>.
- */
-
 package me.despical.oitc.arena.managers;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.Map.Entry;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import me.clip.placeholderapi.PlaceholderAPI;
-import me.despical.commons.scoreboard.ScoreboardLib;
-import me.despical.commons.scoreboard.common.EntryBuilder;
-import me.despical.commons.scoreboard.type.Entry;
-import me.despical.commons.scoreboard.type.Scoreboard;
-import me.despical.commons.scoreboard.type.ScoreboardHandler;
-import me.despical.commons.string.StringFormatUtils;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
 import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
+import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
+import me.despical.oitc.arena.ArenaUtils;
+import me.despical.oitc.arena.duos.ArenaTeam;
+import me.despical.oitc.commons.string.StringFormatUtils;
 import me.despical.oitc.handlers.ChatManager;
 import me.despical.oitc.user.User;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.*;
-import java.util.stream.Collectors;
-
-/**
- * @author Despical
- * <p>
- * Created at 03.07.2029
- */
 public class ScoreboardManager {
+   private final Main plugin;
+   private final Arena arena;
+   private final ChatManager chatManager;
+   private final Map<UUID, Sidebar> scoreboards = new ConcurrentHashMap();
 
-	private final Main plugin;
-	private final Arena arena;
-	private final ChatManager chatManager;
-	private final Set<Scoreboard> scoreboards;
+   public ScoreboardManager(Main plugin, Arena arena) {
+      this.plugin = plugin;
+      this.arena = arena;
+      this.chatManager = plugin.getChatManager();
+   }
 
-	public ScoreboardManager(Main plugin, Arena arena) {
-		this.plugin = plugin;
-		this.arena = arena;
-		this.chatManager = plugin.getChatManager();
-		this.scoreboards = new HashSet<>();
-	}
+   public void createScoreboard(Player player) {
+      if (this.plugin.getOption(ConfigPreferences.Option.SCOREBOARD_ENABLED) && player != null) {
+         Sidebar sidebar = new Sidebar(player);
+         this.scoreboards.put(player.getUniqueId(), sidebar);
+         sidebar.update(this.title(), this.lines(player));
+      }
+   }
 
-	public void createScoreboard(Player player) {
-		if (!plugin.getOption(ConfigPreferences.Option.SCOREBOARD_ENABLED)) {
-			return;
-		}
+   public void removeScoreboard(Player player) {
+      if (player != null) {
+         this.scoreboards.remove(player.getUniqueId());
+      }
 
-		Scoreboard scoreboard = ScoreboardLib.createScoreboard(player).setHandler(new ScoreboardHandler() {
+   }
 
-			@Override
-			public String getTitle(Player player) {
-				return chatManager.message("Scoreboard.Title");
-			}
+   public void stopAllScoreboards() {
+      this.scoreboards.clear();
+   }
 
-			@Override
-			public List<Entry> getEntries(Player player) {
-				return formatScoreboard(player);
-			}
-		});
+   public Sidebar sidebar(Player player) {
+      return player == null ? null : (Sidebar)this.scoreboards.get(player.getUniqueId());
+   }
 
-		scoreboard.activate();
-		scoreboards.add(scoreboard);
-	}
+   public void applyTeams() {
+      ArenaUtils.refreshTab(this.arena);
+   }
 
-	public void removeScoreboard(Player player) {
-		for (Scoreboard board : scoreboards) {
-			if (board.getHolder().equals(player)) {
-				scoreboards.remove(board);
-				board.deactivate();
-				return;
-			}
-		}
-	}
+   public void refresh() {
+      if (!this.scoreboards.isEmpty()) {
+         String title = this.title();
 
-	public void stopAllScoreboards() {
-		scoreboards.forEach(Scoreboard::deactivate);
-		scoreboards.clear();
-	}
+         for(Map.Entry<UUID, Sidebar> entry : new ArrayList<Map.Entry<UUID, Sidebar>>(this.scoreboards.entrySet())) {
+            Player player = this.plugin.getServer().getPlayer((UUID)entry.getKey());
+            if (player != null && player.isOnline()) {
+               ((Sidebar)entry.getValue()).update(title, this.lines(player));
+            } else {
+               this.scoreboards.remove(entry.getKey());
+            }
+         }
 
-	private List<Entry> formatScoreboard(Player player) {
-		EntryBuilder builder = new EntryBuilder();
-		List<String> lines;
+         this.applyTeams();
+      }
+   }
 
-		if (arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
-			lines = chatManager.getStringList("Scoreboard.Content.Playing");
-		} else {
-			lines = chatManager.getStringList("Scoreboard.Content." + arena.getArenaState().getDefaultName());
-		}
+   private String title() {
+      String title = this.chatManager.message("Scoreboard.Title");
+      return title == null ? "" : title;
+   }
 
-		User user = plugin.getUserManager().getUser(player);
+   private List<String> lines(Player player) {
+      List<String> source;
+      if (this.arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING)) {
+         source = this.chatManager.getStringList("Scoreboard.Content.Playing");
+      } else {
+         source = this.chatManager.getStringList("Scoreboard.Content." + this.arena.getArenaState().getDefaultName());
+      }
 
-		for (String line : lines) {
-			String formattedLine = formatScoreboardLine(line, user);
+      User user = this.plugin.getUserManager().getUser(player);
+      boolean teams = this.arena.getMode() == ArenaMode.DUOS && this.arena.isArenaState(ArenaState.IN_GAME, ArenaState.ENDING);
+      List<String> formatted = new ArrayList();
+      boolean placed = false;
 
-			if (formattedLine.equals("%empty%")) {
-				continue;
-			}
+      for(String line : source) {
+         if (teams && line != null && line.contains("%top_player_")) {
+            if (!placed) {
+               this.addTeamLines(formatted);
+               placed = true;
+            }
+         } else {
+            String text = this.formatScoreboardLine(line == null ? "" : line, user);
+            if (!"%empty%".equals(text)) {
+               formatted.add(text);
+            }
+         }
+      }
 
-			builder.next(formattedLine);
-		}
+      if (teams && !placed) {
+         List<String> withTeams = new ArrayList();
+         this.addTeamLines(withTeams);
+         withTeams.addAll(formatted);
+         return withTeams;
+      } else {
+         return formatted;
+      }
+   }
 
-		return builder.build();
-	}
+   private void addTeamLines(List<String> formatted) {
+      for(ArenaTeam team : this.arena.duos().ranked()) {
+         String line = this.chatManager.message("Scoreboard.Top-Player-Format");
+         line = line.replace("%player%", team.color().code() + team.color().getName());
+         line = line.replace("%score%", Integer.toString(team.score()));
+         formatted.add(this.chatManager.coloredRawMessage(line));
+      }
 
-	private String formatScoreboardLine(String line, User user) {
-		line = line.replace("%time%", Integer.toString(arena.getTimer()));
-		line = line.replace("%formatted_time%", StringFormatUtils.formatIntoMMSS(arena.getTimer()));
-		line = line.replace("%map_name%", arena.getMapName());
-		line = line.replace("%players%", Integer.toString(arena.getPlayers().size()));
-		line = line.replace("%max_players%", Integer.toString(arena.getMaximumPlayers()));
-		line = line.replace("%min_players%", Integer.toString(arena.getMinimumPlayers()));
-		line = line.replace("%kills%", Integer.toString(user.getStat(StatsStorage.StatisticType.LOCAL_KILLS)));
-		line = line.replace("%deaths%", Integer.toString(user.getStat(StatsStorage.StatisticType.LOCAL_DEATHS)));
-		line = line.replace("%kill_streak%", Integer.toString(user.getStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK)));
+   }
 
-		Map<Player, Integer> leaderboard = getSortedLeaderboard();
+   private String formatScoreboardLine(String line, User user) {
+      String map = this.arena.getMapName() == null ? "" : this.arena.getMapName();
+      if (map.length() > 16) {
+         map = map.substring(0, 16);
+      }
 
-		for (int i = 0, size = arena.getPlayersLeft().size(); i <= arena.getMaximumPlayers(); i++) {
-			line = line.replace("%top_player_" + (i + 1) + "%", size > i ? formatTopPlayer(leaderboard, getTopPlayerName(leaderboard, i), i) : "%empty%");
-		}
+      int kills = user.getStat(StatsStorage.StatisticType.LOCAL_KILLS);
+      if (this.arena.getMode() == ArenaMode.DUOS) {
+         ArenaTeam team = this.arena.duos().team(user.getPlayer());
+         if (team != null) {
+            kills = team.score();
+         }
+      }
 
-		if (plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-			line = PlaceholderAPI.setPlaceholders(user.getPlayer(), line);
-		}
+      line = line.replace("%time%", Integer.toString(this.arena.getTimer()));
+      line = line.replace("%formatted_time%", StringFormatUtils.formatIntoMMSS(this.arena.getTimer()));
+      line = line.replace("%map_name%", map);
+      line = line.replace("%players%", Integer.toString(this.arena.getPlayers().size()));
+      line = line.replace("%max_players%", Integer.toString(this.arena.getMaximumPlayers()));
+      line = line.replace("%min_players%", Integer.toString(this.arena.getMinimumPlayers()));
+      line = line.replace("%kills%", Integer.toString(kills));
+      line = line.replace("%deaths%", Integer.toString(user.getStat(StatsStorage.StatisticType.LOCAL_DEATHS)));
+      line = line.replace("%kill_streak%", Integer.toString(user.getStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK)));
+      Map<Player, Integer> leaderboard = this.getSortedLeaderboard();
+      int i = 0;
 
-		return chatManager.coloredRawMessage(line);
-	}
+      for(int size = this.arena.getPlayersLeft().size(); i <= this.arena.getMaximumPlayers(); ++i) {
+         line = line.replace("%top_player_" + (i + 1) + "%", size > i ? this.formatTopPlayer(leaderboard, this.getTopPlayerName(leaderboard, i), i) : "%empty%");
+      }
 
-	public Map<Player, Integer> getSortedLeaderboard() {
-		Map<Player, Integer> statistics = arena.getPlayersLeft()
-			.stream()
-			.collect(Collectors.toMap(player -> player, player -> StatsStorage.getUserStats(player, StatsStorage.StatisticType.LOCAL_KILLS), (a, b) -> b));
+      if (this.plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+         line = PlaceholderAPI.setPlaceholders(user.getPlayer(), line);
+      }
 
-		return statistics.entrySet().stream().sorted(Map.Entry.<Player, Integer>comparingByValue().reversed()).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (e1, e2) -> e1, LinkedHashMap::new));
-	}
+      return this.chatManager.coloredRawMessage(line);
+   }
 
-	@NotNull
-	public String getTopPlayerName(Map<Player, Integer> leaderboard, int rank) {
-		List<String> names = leaderboard.keySet()
-			.stream()
-			.map(Player::getName)
-			.collect(Collectors.toList());
+   public Map<Player, Integer> getSortedLeaderboard() {
+      Map<Player, Integer> statistics = (Map)this.arena.getPlayersLeft().stream().collect(Collectors.toMap((player) -> player, (player) -> StatsStorage.getUserStats(player, StatsStorage.StatisticType.LOCAL_KILLS), (a, b) -> b));
+      return (Map)statistics.entrySet().stream().sorted(Map.Entry.<Player, Integer>comparingByValue().reversed()).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (e1, e2) -> e1, LinkedHashMap::new));
+   }
 
-		return rank < leaderboard.size() ? names.get(rank) : "";
-	}
+   public @NotNull String getTopPlayerName(Map<Player, Integer> leaderboard, int rank) {
+      List<String> names = (List)leaderboard.keySet().stream().map(OfflinePlayer::getName).collect(Collectors.toList());
+      return rank < leaderboard.size() ? (String)names.get(rank) : "";
+   }
 
-	@NotNull
-	public String getTopPlayerName(int rank) {
-		return this.getTopPlayerName(getSortedLeaderboard(), rank);
-	}
+   public @NotNull String getTopPlayerName(int rank) {
+      return this.getTopPlayerName(this.getSortedLeaderboard(), rank);
+   }
 
-	public int getTopPlayerScore(Map<Player, Integer> leaderboard, int rank) {
-		List<Integer> scores = new ArrayList<>(leaderboard.values());
+   public int getTopPlayerScore(Map<Player, Integer> leaderboard, int rank) {
+      List<Integer> scores = new ArrayList(leaderboard.values());
+      return rank < leaderboard.size() ? (Integer)scores.get(rank) : 0;
+   }
 
-		return rank < leaderboard.size() ? scores.get(rank) : 0;
-	}
+   public int getRank(Map<Player, Integer> leaderboard, Player player) {
+      List<Player> ranks = new ArrayList(leaderboard.keySet());
 
-	public int getRank(Map<Player, Integer> leaderboard, Player player) {
-		List<Player> ranks = new ArrayList<>(leaderboard.keySet());
+      for(int i = 0; i < ranks.size(); ++i) {
+         if (((Player)ranks.get(i)).equals(player)) {
+            return i + 1;
+         }
+      }
 
-		for (int i = 0; i < ranks.size(); i++) {
-			if (ranks.get(i).equals(player)) {
-				return i + 1;
-			}
-		}
+      return 0;
+   }
 
-		return 0;
-	}
+   public int getRank(Player player) {
+      return this.arena.getMode() == ArenaMode.DUOS ? this.arena.duos().rank(player) : this.getRank(this.getSortedLeaderboard(), player);
+   }
 
-	public int getRank(Player player) {
-		return this.getRank(getSortedLeaderboard(), player);
-	}
-
-	private String formatTopPlayer(Map<Player, Integer> leaderboard, String player, int rank) {
-		String formatted = chatManager.message("Scoreboard.Top-Player-Format");
-
-		formatted = formatted.replace("%player%", player);
-		formatted = formatted.replace("%score%", Integer.toString(getTopPlayerScore(leaderboard, rank)));
-		return formatted;
-	}
+   private String formatTopPlayer(Map<Player, Integer> leaderboard, String player, int rank) {
+      String formatted = this.chatManager.message("Scoreboard.Top-Player-Format");
+      formatted = formatted.replace("%player%", player);
+      formatted = formatted.replace("%score%", Integer.toString(this.getTopPlayerScore(leaderboard, rank)));
+      return formatted;
+   }
 }

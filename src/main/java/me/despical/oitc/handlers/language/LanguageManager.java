@@ -1,90 +1,74 @@
 package me.despical.oitc.handlers.language;
 
-import me.despical.commons.file.FileUtils;
-import me.despical.commons.util.Collections;
-import me.despical.oitc.Main;
-
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
+import me.despical.oitc.Main;
+import me.despical.oitc.commons.file.FileUtils;
+import me.despical.oitc.commons.util.Collections;
 
-/**
- * @author Despical
- * <p>
- * Created at 01.11.2020
- */
 public class LanguageManager {
+   private final Main plugin;
+   private Locale pluginLocale;
 
-	private final Main plugin;
-	private Locale pluginLocale;
+   public LanguageManager(Main plugin) {
+      this.plugin = plugin;
+      this.registerLocales();
+      this.setupLocale();
+      this.init();
+   }
 
-	public LanguageManager(Main plugin) {
-		this.plugin = plugin;
+   private void init() {
+      if (!Collections.contains(this.plugin.getChatManager().message("language"), this.pluginLocale.aliases)) {
+         try {
+            FileUtils.copyURLToFile(new URL("https://raw.githubusercontent.com/Despical/LocaleStorage/main/Minecraft/OITC/" + this.pluginLocale.prefix + ".yml"), new File(this.plugin.getDataFolder(), "messages.yml"));
+         } catch (IOException var2) {
+            this.plugin.getLogger().warning("Error while connecting to internet!");
+         }
 
-		registerLocales();
-		setupLocale();
-		init();
-	}
+      }
+   }
 
-	private void init() {
-		//noinspection ConfusingArgumentToVarargsMethod
-		if (Collections.contains(plugin.getChatManager().message("language"), pluginLocale.aliases)) return;
+   private void registerLocales() {
+      Collections.listOf(new Locale("English", "en_GB", "Despical", new String[]{"default", "english", "en"}), new Locale("Turkish", "tr_TR", "Despical", new String[]{"turkish", "türkçe", "turkce", "tr", "tr_TR"}), new Locale("German", "de_DE", "Dreandor", new String[]{"deutsch", "german", "de", "de_DE"}), new Locale("Russian", "ru_RU", "WowExotic", new String[]{"russian", "ru", "ru_RU"}), new Locale("Serbian", "sr_SR", "Mortssi", new String[]{"serbian", "sr", "sr_SR"}), new Locale("Chinese (Taiwan)", "zh_TW", "HappyAreaBean", new String[]{"zh_TW", "taiwan", "zh_TW"}), new Locale("Chinese (Hong Kong)", "zh_HK", "HappyAreaBean", new String[]{"zh_HK", "honk_kong", "zh_HK"}), new Locale("Chinese (China)", "zh_CN", "HappyAreaBean", new String[]{"zh_CN", "chinese", "zh_CN"})).forEach(LocaleRegistry::registerLocale);
+   }
 
-		try {
-			FileUtils.copyURLToFile(new URL("https://raw.githubusercontent.com/Despical/LocaleStorage/main/Minecraft/OITC/" + pluginLocale.prefix + ".yml"), new File(plugin.getDataFolder(), "messages.yml"));
-		} catch (IOException e) {
-			plugin.getLogger().warning("Error while connecting to internet!");
-		}
-	}
+   private void setupLocale() {
+      String localeName = this.plugin.getConfig().getString("locale", "default").toLowerCase();
 
-	private void registerLocales() {
-		Collections.listOf(
-				new Locale("English", "en_GB", "Despical", "default", "english", "en"),
-				new Locale("Turkish", "tr_TR", "Despical", "turkish", "türkçe", "turkce", "tr", "tr_TR"),
-				new Locale("German", "de_DE", "Dreandor", "deutsch", "german", "de", "de_DE"),
-				new Locale("Russian", "ru_RU", "WowExotic", "russian", "ru", "ru_RU"),
-				new Locale("Serbian", "sr_SR", "Mortssi", "serbian", "sr", "sr_SR"),
-				new Locale("Chinese (Taiwan)", "zh_TW", "HappyAreaBean", "zh_TW", "taiwan", "zh_TW"),
-				new Locale("Chinese (Hong Kong)", "zh_HK", "HappyAreaBean", "zh_HK", "honk_kong", "zh_HK"),
-				new Locale("Chinese (China)", "zh_CN", "HappyAreaBean", "zh_CN", "chinese", "zh_CN"))
-			.forEach(LocaleRegistry::registerLocale);
-	}
+      for(Locale locale : LocaleRegistry.getRegisteredLocales()) {
+         if (locale.prefix.equalsIgnoreCase(localeName)) {
+            this.pluginLocale = locale;
+            break;
+         }
 
-	private void setupLocale() {
-		String localeName = plugin.getConfig().getString("locale", "default").toLowerCase();
+         for(String alias : locale.aliases) {
+            if (alias.equals(localeName)) {
+               this.pluginLocale = locale;
+               break;
+            }
+         }
+      }
 
-		for (Locale locale : LocaleRegistry.getRegisteredLocales()) {
-			if (locale.prefix.equalsIgnoreCase(localeName)) {
-				pluginLocale = locale;
-				break;
-			}
+      if (this.pluginLocale == null) {
+         this.pluginLocale = LocaleRegistry.getByName("English");
+         this.plugin.getLogger().warning("Selected locale is invalid! Using default locale.");
+      } else {
+         this.plugin.getLogger().info("Loaded locale " + this.pluginLocale.name + " (ID: " + this.pluginLocale.prefix + " by " + this.pluginLocale.author + ")");
+      }
+   }
 
-			for (String alias : locale.aliases) {
-				if (alias.equals(localeName)) {
-					pluginLocale = locale;
-					break;
-				}
-			}
-		}
+   public static class Locale {
+      public final String name;
+      public final String prefix;
+      public final String author;
+      public final String[] aliases;
 
-		if (pluginLocale == null) {
-			pluginLocale = LocaleRegistry.getByName("English");
-			plugin.getLogger().warning("Selected locale is invalid! Using default locale.");
-			return;
-		}
-
-		plugin.getLogger().info("Loaded locale " + pluginLocale.name + " (ID: " + pluginLocale.prefix + " by " + pluginLocale.author + ")");
-	}
-
-	public static class Locale {
-
-		public final String name, prefix, author, aliases[];
-
-		Locale(String name, String prefix, String author, String... aliases) {
-			this.prefix = prefix;
-			this.name = name;
-			this.author = author;
-			this.aliases = aliases;
-		}
-	}
+      Locale(String name, String prefix, String author, String... aliases) {
+         this.prefix = prefix;
+         this.name = name;
+         this.author = author;
+         this.aliases = aliases;
+      }
+   }
 }

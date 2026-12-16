@@ -1,5 +1,11 @@
 package me.despical.oitc.events;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.Map.Entry;
+import java.util.stream.Stream;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
 import me.despical.oitc.arena.Arena;
@@ -12,150 +18,126 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.scheduler.BukkitRunnable;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Stream;
-
 public class GameItemEvents extends EventListener {
+   private final Set<User> leaveConfirmations = new HashSet();
 
-	private final Set<User> leaveConfirmations;
+   public GameItemEvents(Main var1) {
+      super(var1);
+   }
 
-	public GameItemEvents(Main plugin) {
-		super(plugin);
-		this.leaveConfirmations = new HashSet<>();
-	}
+   @EventHandler
+   public void onLeaveItemClicked(PlayerInteractEvent var1) {
+      final User var2 = this.plugin.getUserManager().getUser(var1.getPlayer());
+      final Arena var3 = var2.getArena();
+      if (var3 != null && var1.getItem() != null) {
+         GameItem var4 = this.plugin.getGameItemManager().getGameItem("leave-item");
+         if (var4 != null && !var4.checkAction(var1.getAction()) && var4.equals(var1.getItem())) {
+            final Player var5 = var2.getPlayer();
+            if (this.plugin.getOption(ConfigPreferences.Option.INSTANT_LEAVE)) {
+               this.leaveArena(var5, var3);
+            } else if (this.leaveConfirmations.contains(var2)) {
+               this.leaveConfirmations.remove(var2);
+               var5.sendMessage(this.chatManager.message("in_game.game_items.leave_item.teleport_cancelled"));
+            } else {
+               var5.sendMessage(this.chatManager.message("in_game.game_items.leave_item.returning_lobby"));
+               this.leaveConfirmations.add(var2);
+               (new BukkitRunnable() {
+                  int ticks = 0;
 
-	@EventHandler
-	public void onLeaveItemClicked(final PlayerInteractEvent event) {
-		final User user = plugin.getUserManager().getUser(event.getPlayer());
-		final Arena arena = user.getArena();
+                  public void run() {
+                     if (!GameItemEvents.this.leaveConfirmations.contains(var2)) {
+                        this.cancel();
+                     } else if ((this.ticks += 2) == 60) {
+                        this.cancel();
+                        GameItemEvents.this.leaveArena(var5, var3);
+                        GameItemEvents.this.leaveConfirmations.remove(var2);
+                     }
 
-		if (arena == null) return;
-		if (event.getItem() == null) return;
+                  }
+               }).runTaskTimer(this.plugin, 0L, 2L);
+            }
+         }
+      }
 
-		final GameItem leaveItem = plugin.getGameItemManager().getGameItem("leave-item");
+   }
 
-		if (leaveItem == null || leaveItem.checkAction(event.getAction())) return;
-		if (!leaveItem.equals(event.getItem())) return;
+   private void leaveArena(Player var1, Arena var2) {
+      if (this.arenaRegistry.isInArena(var1)) {
+         if (this.plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
+            this.plugin.getBungeeManager().connectToHub(var1);
+         } else {
+            ArenaManager.leaveAttempt(var1, var2);
+         }
+      }
 
-		final Player player = user.getPlayer();
+   }
 
-		if (plugin.getOption(ConfigPreferences.Option.INSTANT_LEAVE)) {
-			this.leaveArena(player, arena);
-			return;
-		}
+   @EventHandler
+   public void onHubItemClicked(PlayerInteractEvent var1) {
+      if (this.plugin.getConfig().getBoolean("Hub-Item.Enabled", true)) {
+         Player var2 = var1.getPlayer();
+         if (!this.arenaRegistry.isInArena(var2)) {
+            GameItem var3 = this.plugin.getGameItemManager().getGameItem("hub-item");
+            if (var3 != null && !var3.checkAction(var1.getAction()) && var3.equals(var1.getItem())) {
+               var1.setCancelled(true);
+               var2.performCommand(this.plugin.getConfig().getString("Hub-Item.Command", "hub"));
+            }
 
-		if (leaveConfirmations.contains(user)) {
-			this.leaveConfirmations.remove(user);
+         }
+      }
+   }
 
-			player.sendMessage(chatManager.message("in_game.game_items.leave_item.teleport_cancelled"));
-		} else {
-			player.sendMessage(chatManager.message("in_game.game_items.leave_item.returning_lobby"));
+   @EventHandler
+   public void onForceStartItemClicked(PlayerInteractEvent var1) {
+      User var2 = this.plugin.getUserManager().getUser(var1.getPlayer());
+      Arena var3 = var2.getArena();
+      if (var3 != null && var1.getItem() != null) {
+         GameItem var4 = this.plugin.getGameItemManager().getGameItem("force-start-item");
+         if (var4 != null && !var4.checkAction(var1.getAction()) && var4.equals(var1.getItem())) {
+            if (var3.getPlayers().size() < 2) {
+               var3.broadcastMessage(this.chatManager.formatMessage(var3, "in_game.messages.lobby_messages.waiting_for_players"));
+            } else if (var3.isForceStart()) {
+               var2.getPlayer().sendMessage(this.chatManager.message("in_game.messages.already-force-start"));
+            } else if (var3.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)) {
+               var3.setArenaState(ArenaState.STARTING);
+               var3.setTimer(0);
+               var3.setForceStart(true);
+               var3.broadcastMessage(this.chatManager.prefixedMessage("in_game.messages.admin_messages.set_starting_in_to_0"));
+            }
+         }
+      }
 
-			this.leaveConfirmations.add(user);
+   }
 
-			new BukkitRunnable() {
+   @EventHandler
+   public void onPlayAgain(PlayerInteractEvent var1) {
+      Player var2 = var1.getPlayer();
+      Arena var3 = this.arenaRegistry.getArena(var2);
+      if (var3 != null && var1.getItem() != null) {
+         GameItem var4 = this.plugin.getGameItemManager().getGameItem("play-again");
+         if (var4 != null && !var4.checkAction(var1.getAction()) && var4.equals(var1.getItem())) {
+            var1.setCancelled(true);
+            ArenaManager.leaveAttempt(var2, var3);
+            HashMap var5 = new HashMap();
 
-				int ticks = 0;
+            for(Arena var7 : this.arenaRegistry.getArenas()) {
+               if (var7.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING) && var7.getPlayers().size() < 2) {
+                  var5.put(var7, var7.getPlayers().size());
+               }
+            }
 
-				@Override
-				public void run() {
-					if (!leaveConfirmations.contains(user)) {
-						cancel();
-						return;
-					}
+            if (!var5.isEmpty()) {
+               Stream var8 = var5.entrySet().stream().sorted(Entry.comparingByValue());
+               Arena var9 = (Arena)((Map.Entry)var8.findFirst().get()).getKey();
+               if (var9 != null) {
+                  ArenaManager.joinAttempt(var2, var9);
+                  return;
+               }
+            }
 
-					if ((ticks += 2) == 60) {
-						cancel();
-						leaveArena(player, arena);
+            var2.sendMessage(this.chatManager.prefixedMessage("commands.no_free_arenas"));
+         }
+      }
 
-						leaveConfirmations.remove(user);
-					}
-				}
-			}.runTaskTimer(plugin, 0, 2);
-		}
-	}
-
-	private void leaveArena(Player player, Arena arena) {
-		if (!arenaRegistry.isInArena(player)) {
-			return;
-		}
-
-		if (plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
-			plugin.getBungeeManager().connectToHub(player);
-		} else {
-			ArenaManager.leaveAttempt(player, arena);
-		}
-	}
-
-	@EventHandler
-	public void onForceStartItemClicked(final PlayerInteractEvent event) {
-		final User user = plugin.getUserManager().getUser(event.getPlayer());
-		final Arena arena = user.getArena();
-
-		if (arena == null) return;
-		if (event.getItem() == null) return;
-
-		final GameItem forceStartItem = plugin.getGameItemManager().getGameItem("force-start-item");
-
-		if (forceStartItem == null || forceStartItem.checkAction(event.getAction())) return;
-		if (!forceStartItem.equals(event.getItem())) return;
-
-		if (arena.getPlayers().size() < 2) {
-			arena.broadcastMessage(chatManager.formatMessage(arena, "in_game.messages.lobby_messages.waiting_for_players"));
-			return;
-		}
-
-		if (arena.isForceStart()) {
-			user.getPlayer().sendMessage(chatManager.message("in_game.messages.already-force-start"));
-			return;
-		}
-
-		if (arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING)) {
-			arena.setArenaState(ArenaState.STARTING);
-			arena.setTimer(0);
-			arena.setForceStart(true);
-			arena.broadcastMessage(chatManager.prefixedMessage("in_game.messages.admin_messages.set_starting_in_to_0"));
-		}
-	}
-
-	@EventHandler
-	public void onPlayAgain(PlayerInteractEvent event) {
-		Player player = event.getPlayer();
-		Arena currentArena = arenaRegistry.getArena(player);
-
-		if (currentArena == null) return;
-		if (event.getItem() == null) return;
-
-		final GameItem playAgainItem = plugin.getGameItemManager().getGameItem("play-again");
-
-		if (playAgainItem == null || playAgainItem.checkAction(event.getAction())) return;
-		if (!playAgainItem.equals(event.getItem())) return;
-
-		event.setCancelled(true);
-
-		ArenaManager.leaveAttempt(player, currentArena);
-
-		Map<Arena, Integer> arenas = new HashMap<>();
-
-		for (Arena arena : arenaRegistry.getArenas()) {
-			if (arena.isArenaState(ArenaState.WAITING_FOR_PLAYERS, ArenaState.STARTING) && arena.getPlayers().size() < 2) {
-				arenas.put(arena, arena.getPlayers().size());
-			}
-		}
-
-		if (!arenas.isEmpty()) {
-			Stream<Map.Entry<Arena, Integer>> sorted = arenas.entrySet().stream().sorted(Map.Entry.comparingByValue());
-			Arena arena = sorted.findFirst().get().getKey();
-
-			if (arena != null) {
-				ArenaManager.joinAttempt(player, arena);
-				return;
-			}
-		}
-
-		player.sendMessage(chatManager.prefixedMessage("commands.no_free_arenas"));
-	}
+   }
 }

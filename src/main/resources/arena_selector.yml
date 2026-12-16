@@ -1,0 +1,110 @@
+# OITC arena selector.
+#
+# Each menu is one mode. NPCs open them separately:
+#   /oitc arenas solos
+#   /oitc arenas 1v1
+#   /oitc arenas duos
+# /oitc gui takes the same argument. There are no buttons inside the menu.
+#
+# Placeholders:
+#   %arena%       arena id
+#   %map%         map name
+#   %mode%        mode name (Solos, 1v1, Duos)
+#   %group%       mode id
+#   %players%     players currently in the arena
+#   %maxplayers%  maximum players of the arena
+#   %status%      readable state (see Status below)
+#
+# Materials use Spigot 1.8 names. Colored wool and glass use Data.
+
+Arena-Selector:
+  Enabled: true
+  Title: "&8Arena Selector &7(%group%)"
+  Inventory-Size: 54
+  Use-Slots: '10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34'
+  Show-Playing: true
+  Filler:
+    Enabled: true
+    Material: STAINED_GLASS_PANE
+    Data: 15
+    Name: "&r"
+  States:
+    WAITING_FOR_PLAYERS:
+      Material: WOOL
+      Data: 5
+      Name: "&a&l%arena%"
+      Lore:
+        - "&7Map: &f%map%"
+        - "&7Mode: &f%mode%"
+        - "&7Players: &f%players%&7/&f%maxplayers%"
+        - "&7Status: &a%status%"
+        - ""
+        - "&eClick to join!"
+    STARTING:
+      Material: WOOL
+      Data: 4
+      Name: "&e&l%arena%"
+      Lore:
+        - "&7Map: &f%map%"
+        - "&7Mode: &f%mode%"
+        - "&7Players: &f%players%&7/&f%maxplayers%"
+        - "&7Status: &e%status%"
+        - ""
+        - "&eClick to join!"
+    IN_GAME:
+      Material: WOOL
+      Data: 14
+      Name: "&c&l%arena%"
+      Lore:
+        - "&7Map: &f%map%"
+        - "&7Mode: &f%mode%"
+        - "&7Players: &f%players%&7/&f%maxplayers%"
+        - "&7Status: &c%status%"
+        - ""
+        - "&eClick to spectate!"
+    ENDING:
+      Material: WOOL
+      Data: 1
+      Name: "&6&l%arena%"
+      Lore:
+        - "&7Map: &f%map%"
+        - "&7Mode: &f%mode%"
+        - "&7Players: &f%players%&7/&f%maxplayers%"
+        - "&7Status: &6%status%"
+        - ""
+        - "&eClick to spectate!"
+    RESTARTING:
+      Material: WOOL
+      Data: 7
+      Name: "&8&l%arena%"
+      Lore:
+        - "&7Map: &f%map%"
+        - "&7Mode: &f%mode%"
+        - "&7Status: &8%status%"
+    FULL_GAME:
+      Material: WOOL
+      Data: 11
+      Name: "&b&l%arena%"
+      Lore:
+        - "&7Map: &f%map%"
+        - "&7Mode: &f%mode%"
+        - "&7Players: &f%players%&7/&f%maxplayers%"
+        - "&7Status: &b%status%"
+        - ""
+        - "&eClick to spectate!"
+    INACTIVE:
+      Material: WOOL
+      Data: 8
+      Name: "&8&l%arena%"
+      Lore:
+        - "&7Map: &f%map%"
+        - "&7Mode: &f%mode%"
+        - "&7Status: &8%status%"
+  Status:
+    WAITING_FOR_PLAYERS: "Waiting for players"
+    STARTING: "Starting"
+    IN_GAME: "In game"
+    ENDING: "Ending"
+    RESTARTING: "Restarting"
+    FULL_GAME: "Full"
+    INACTIVE: "Inactive"

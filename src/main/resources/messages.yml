@@ -27,13 +27,6 @@ Commands:
   Only-By-Player: "&cYou can execute this command only as player!"
   Not-Playing: "&cYou must play to execute this command!"
   No-Permission: "&cYou don't have permission to use this command!"
-  Spectate:
-    In-Match: "&cYou can't spectate while you are in a match. Leave with /oitc leave first."
-    Not-In-Match: "&c%player% is not in a match."
-    Self: "&cYou can't spectate yourself."
-    Started: "&aYou are now spectating &e%player%&a. Use &e/oitc leave &ato return to spawn."
-    Left: "&aYou returned to spawn."
-    Leave-First: "&cLeave spectator mode with /oitc leave before joining a match."
   Leaderboard-Command:
     Empty-Entry: "Empty"
     Unknown-Entry: "Unknown Player"

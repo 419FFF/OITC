@@ -7,96 +7,91 @@ import me.despical.oitc.arena.Arena;
 import me.despical.oitc.user.User;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * @author Despical
- * <p>
- * Created at 2.07.2024
- */
 public abstract class AbstractMenu {
+   protected final Gui gui;
+   protected final int rows;
+   protected final User user;
+   protected final Arena arena;
+   protected final String title;
+   protected final Main plugin;
+   protected final PaginatedPane paginatedPane;
 
-	protected final Gui gui;
-	protected final int rows;
-	protected final User user;
-	protected final Arena arena;
-	protected final String title;
-	protected final Main plugin;
-	protected final PaginatedPane paginatedPane;
+   public AbstractMenu(Main plugin, User user, String title, int rows) {
+      this(plugin, user, (Arena)null, title, rows);
+   }
 
-	public AbstractMenu(Main plugin, User user, String title, int rows) {
-		this(plugin, user, null, title, rows);
-	}
+   public AbstractMenu(Main plugin, User user, Arena arena, String title, int rows) {
+      this.plugin = plugin;
+      this.user = user;
+      this.arena = arena;
+      this.gui = new Gui(plugin, this.rows = rows, this.title = title);
+      this.paginatedPane = new PaginatedPane(9, rows);
+      this.gui.setOnGlobalClick((event) -> event.setCancelled(true));
+      this.gui.addPane(this.paginatedPane);
+   }
 
-	public AbstractMenu(Main plugin, User user, Arena arena, String title, int rows) {
-		this.plugin = plugin;
-		this.user = user;
-		this.arena = arena;
-		this.gui = new Gui(plugin, this.rows = rows, this.title = title);
-		this.paginatedPane = new PaginatedPane(9, rows);
-		this.gui.setOnGlobalClick(event -> event.setCancelled(true));
-		this.gui.addPane(paginatedPane);
-	}
+   public final void showGui() {
+      Page pinnedPage = this.user.getPinnedPage();
+      if (pinnedPage.getPage() != 0) {
+         this.setPage(pinnedPage.getTitle(), pinnedPage.getRows(), pinnedPage.getPage());
+      }
 
-	public final void showGui() {
-		Page pinnedPage = user.getPinnedPage();
+      this.gui.show(this.user.getPlayer());
+   }
 
-		if (pinnedPage.getPage() != 0) this.setPage(pinnedPage.getTitle(), pinnedPage.getRows(), pinnedPage.getPage());
+   public final void showGui(@Nullable String title, int rows, int page) {
+      this.setPage(title, rows, page, false);
+      this.showGui();
+   }
 
-		this.gui.show(this.user.getPlayer());
-	}
+   public final void showGuiFromPage(Page page) {
+      this.setPage(page.getTitle(), page.getRows(), page.getPage(), true);
+      this.gui.show(this.user.getPlayer());
+   }
 
-	public final void showGui(@Nullable String title, int rows, int page) {
-		this.setPage(title, rows, page, false);
+   public final void setPage(@Nullable String title, int rows, int page) {
+      this.setPage(title, rows, page, true);
+   }
 
-		this.showGui();
-	}
+   public final void setPage(int page) {
+      this.paginatedPane.setPage(page);
+      this.gui.update();
+   }
 
-	public final void showGuiFromPage(final Page page) {
-		this.setPage(page.getTitle(), page.getRows(), page.getPage(), true);
+   private void setPage(@Nullable String title, int rows, int page, boolean update) {
+      this.gui.setTitle(title != null ? title : this.gui.getTitle());
+      this.gui.setRows(rows);
+      this.paginatedPane.setPage(page);
+      if (update) {
+         this.gui.update();
+      }
 
-		this.gui.show(this.user.getPlayer());
-	}
+   }
 
-	public final void setPage(@Nullable String title, int rows, int page) {
-		this.setPage(title, rows, page, true);
-	}
+   public final void restorePage() {
+      this.paginatedPane.setPage(0);
+      this.gui.setRows(this.rows);
+      this.gui.setTitle(this.title);
+      this.gui.update();
+   }
 
-	public final void setPage(int page) {
-		this.paginatedPane.setPage(page);
-		this.gui.update();
-	}
+   public final Main getPlugin() {
+      return this.plugin;
+   }
 
-	private void setPage(@Nullable String title, int rows, int page, boolean update) {
-		this.gui.setTitle(title != null ? title : this.gui.getTitle());
-		this.gui.setRows(rows);
-		this.paginatedPane.setPage(page);
+   public final User getUser() {
+      return this.user;
+   }
 
-		if (update) this.gui.update();
-	}
+   public final Arena getArena() {
+      return this.arena;
+   }
 
-	public final void restorePage() {
-		paginatedPane.setPage(0);
-		gui.setRows(rows);
-		gui.setTitle(title);
-		gui.update();
-	}
+   public final PaginatedPane getPaginatedPane() {
+      return this.paginatedPane;
+   }
 
-	public final Main getPlugin() {
-		return plugin;
-	}
-
-	public final User getUser() {
-		return user;
-	}
-
-	public final Arena getArena() {
-		return arena;
-	}
-
-	public final PaginatedPane getPaginatedPane() {
-		return paginatedPane;
-	}
-
-	public final Gui getGui() {
-		return gui;
-	}
+   public final Gui getGui() {
+      return this.gui;
+   }
 }

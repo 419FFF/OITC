@@ -42,8 +42,29 @@ Respawn-Protection:
 # Should we create some cool scoreboards?
 Scoreboard-Enabled: true
 
+# Tab list, same idea as BedWars format-tab.
+# The player name is always in the middle. Prefix and suffix are each at most 16 characters.
+# Placeholders: {teamColor} {teamName} {player}
+# Solos and 1v1 default to the name only. Duos defaults to the team color plus the name.
+Tab-List:
+  Enabled: true
+  solos:
+    Prefix: ""
+    Suffix: ""
+  "1v1":
+    Prefix: ""
+    Suffix: ""
+  duos:
+    Prefix: "{teamColor}"
+    Suffix: ""
+
 # Spigot 1.8.8 has no boss bar, so this option is ignored.
 Game-Bar-Enabled: false
+
+# Lobby hub return item. Its appearance and slot are configured in items.yml under hub-item.
+Hub-Item:
+  Enabled: true
+  Command: hub
 
 # Should we hook into bungee cord? (If you want to use arena per server option)
 # You STILL need to use external addon for HUB server game signs
@@ -87,8 +108,6 @@ Basic-Permissions:
   # <arena> represents arena name (NOT MAP NAME!), for example: 'oitc.join.OITC02'
   # use 'oitc.join.*' to enable access to all arenas
   Join-Permission: "oitc.join.<arena>"
-  # /oitc spectate <player> requires oitc.spectate. Ops with oitc.admin.* have it too.
-  # Spectators are not in the match. /oitc leave returns them to world spawn in adventure mode.
 
 # Should we enable short commands such as /start and /leave
 Enable-Short-Commands: true

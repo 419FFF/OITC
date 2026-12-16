@@ -1,596 +1,538 @@
-/*
- * OITC - Kill your opponents and reach 25 points to win!
- * Copyright (C) 2024 Despical
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <http://www.gnu.org/licenses/>.
- */
-
 package me.despical.oitc.events;
 
 import me.clip.placeholderapi.PlaceholderAPI;
-import me.despical.commons.compat.Titles;
-import me.despical.commons.compat.XMaterial;
-import me.despical.commons.miscellaneous.AttributeUtils;
-import me.despical.commons.miscellaneous.PlayerUtils;
-import me.despical.commons.serializer.InventorySerializer;
-import me.despical.commons.util.Collections;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
 import me.despical.oitc.api.StatsStorage;
 import me.despical.oitc.arena.Arena;
 import me.despical.oitc.arena.ArenaManager;
+import me.despical.oitc.arena.ArenaMode;
 import me.despical.oitc.arena.ArenaState;
-import me.despical.oitc.arena.SpectateManager;
+import me.despical.oitc.arena.duos.ArenaTeam;
+import me.despical.oitc.commons.compat.Titles;
+import me.despical.oitc.commons.compat.XMaterial;
+import me.despical.oitc.commons.miscellaneous.AttributeUtils;
+import me.despical.oitc.commons.miscellaneous.PlayerUtils;
+import me.despical.oitc.commons.serializer.InventorySerializer;
+import me.despical.oitc.commons.util.Collections;
+import me.despical.oitc.handlers.lobby.LogoutLocation;
 import me.despical.oitc.handlers.rewards.Reward;
 import me.despical.oitc.user.User;
 import me.despical.oitc.util.Utils;
 import org.bukkit.ChatColor;
 import org.bukkit.Effect;
+import org.bukkit.EntityEffect;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.block.BlockState;
-import org.bukkit.block.DoubleChest;
-import org.bukkit.entity.*;
-import org.bukkit.entity.minecart.HopperMinecart;
-import org.bukkit.entity.minecart.StorageMinecart;
-import org.bukkit.event.Event;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.ItemFrame;
+import org.bukkit.entity.Painting;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.entity.*;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityRegainHealthEvent;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.player.*;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
+import org.bukkit.event.player.PlayerBedEnterEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
+import org.bukkit.event.player.PlayerPickupItemEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerLoginEvent.Result;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.projectiles.ProjectileSource;
 
-import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-
-/**
- * @author Despical
- * <p>
- * Created at 02.07.2020
- */
 public class Events extends EventListener {
-
-	private static final Set<Material> CONTAINERS = EnumSet.of(
-		Material.CHEST,
-		Material.TRAPPED_CHEST,
-		Material.ENDER_CHEST,
-		Material.FURNACE,
-		Material.BURNING_FURNACE,
-		Material.DISPENSER,
-		Material.DROPPER,
-		Material.HOPPER,
-		Material.BREWING_STAND
-	);
-
-	private final Map<UUID, Arena> teleportToEnd;
-
-	public Events(Main plugin) {
-		super(plugin);
-		this.teleportToEnd = new HashMap<>();
-	}
-
-	@EventHandler
-	public void onLogin(PlayerLoginEvent e) {
-		if (!plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED) || e.getResult() != PlayerLoginEvent.Result.KICK_WHITELIST) {
-			return;
-		}
-
-		if (e.getPlayer().hasPermission(plugin.getPermissionsManager().getJoinPerm())) {
-			e.setResult(PlayerLoginEvent.Result.ALLOWED);
-		}
-	}
-
-	@EventHandler
-	public void onJoin(PlayerJoinEvent event) {
-		Player eventPlayer = event.getPlayer();
-		userManager.addUser(eventPlayer);
-
-		Arena arena = teleportToEnd.get(eventPlayer.getUniqueId());
-
-		if (arena != null) {
-			plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-				eventPlayer.teleport(arena.getEndLocation());
-
-				teleportToEnd.remove(eventPlayer.getUniqueId());
-			}, 1L);
-		}
-
-		if (plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
-			arenaRegistry.getBungeeArena().teleportToLobby(eventPlayer);
-			return;
-		}
-
-		for (Player player : plugin.getServer().getOnlinePlayers()) {
-			if (!arenaRegistry.isInArena(player)) {
-				continue;
-			}
-
-			PlayerUtils.hidePlayer(player, eventPlayer, plugin);
-			PlayerUtils.hidePlayer(eventPlayer, player, plugin);
-		}
-
-		if (plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
-			InventorySerializer.loadInventory(plugin, eventPlayer);
-		}
-	}
-
-	@EventHandler
-	public void onLobbyDamage(EntityDamageEvent event) {
-		if (!(event.getEntity() instanceof Player)) {
-			return;
-		}
-
-		Player player = (Player) event.getEntity();
-
-		if (SpectateManager.isSpectating(player)) {
-			event.setCancelled(true);
-			player.setFireTicks(0);
-			return;
-		}
-
-		final Arena arena = arenaRegistry.getArena(player);
-
-		if (arena == null || arena.getArenaState() == ArenaState.IN_GAME) {
-			return;
-		}
-
-		event.setCancelled(true);
-		player.setFireTicks(0);
-	}
-
-	@EventHandler
-	public void onQuit(PlayerQuitEvent event) {
-		handleQuit(event.getPlayer());
-	}
-
-	@EventHandler
-	public void onKick(PlayerKickEvent event) {
-		handleQuit(event.getPlayer());
-	}
-
-	private void handleQuit(Player player) {
-		if (SpectateManager.isSpectating(player)) {
-			SpectateManager.leave(player);
-		}
-
-		final Arena arena = arenaRegistry.getArena(player);
-
-		if (arena != null) {
-			ArenaManager.leaveAttempt(player, arena, true);
-
-			teleportToEnd.put(player.getUniqueId(), arena);
-		}
-
-		userManager.removeUser(player);
-	}
-
-	@EventHandler
-	public void onCommandExecute(PlayerCommandPreprocessEvent event) {
-		if (!arenaRegistry.isInArena(event.getPlayer())) {
-			return;
-		}
-
-		if (!plugin.getOption(ConfigPreferences.Option.BLOCK_COMMANDS)) {
-			return;
-		}
-
-		for (String msg : plugin.getConfig().getStringList("Whitelisted-Commands")) {
-			if (event.getMessage().contains(msg)) {
-				return;
-			}
-		}
-
-		if (event.getPlayer().hasPermission("oitc.admin")) {
-			return;
-		}
-
-		if (Collections.contains(event.getMessage(), "/oneinthechamber", "/oitc", "/oitc leave", "/oitc stats")) {
-			return;
-		}
-
-		event.setCancelled(true);
-		event.getPlayer().sendMessage(chatManager.prefixedMessage("In-Game.Only-Command-Ingame-Is-Leave"));
-	}
-
-	@EventHandler
-	public void onInGameInteract(PlayerInteractEvent event) {
-		if (!arenaRegistry.isInArena(event.getPlayer()) || event.getClickedBlock() == null) {
-			return;
-		}
-
-		if (CONTAINERS.contains(event.getClickedBlock().getType())) {
-			event.setCancelled(true);
-			event.setUseInteractedBlock(Event.Result.DENY);
-			event.setUseItemInHand(Event.Result.DENY);
-			return;
-		}
-
-		event.setCancelled(Collections.contains(event.getClickedBlock().getType(), XMaterial.PAINTING.parseMaterial(), XMaterial.FLOWER_POT.parseMaterial()));
-	}
-
-	@EventHandler
-	public void onContainerOpen(InventoryOpenEvent event) {
-		if (!(event.getPlayer() instanceof Player)) {
-			return;
-		}
-
-		Player player = (Player) event.getPlayer();
-
-		if (!arenaRegistry.isInArena(player) || !isContainerInventory(event.getInventory())) {
-			return;
-		}
-
-		event.setCancelled(true);
-	}
-
-	@EventHandler
-	public void onInGameBedEnter(PlayerBedEnterEvent event) {
-		if (arenaRegistry.isInArena(event.getPlayer())) {
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onFoodLevelChange(FoodLevelChangeEvent event) {
-		if (event.getEntity().getType() == EntityType.PLAYER && arenaRegistry.isInArena((Player) event.getEntity())) {
-			event.setFoodLevel(20);
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onBlockBreak(BlockBreakEvent event) {
-		if (arenaRegistry.isInArena(event.getPlayer())) {
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onBuild(BlockPlaceEvent event) {
-		if (arenaRegistry.isInArena(event.getPlayer())) {
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onHangingBreak(HangingBreakByEntityEvent event) {
-		if (event.getEntity() instanceof ItemFrame || event.getEntity() instanceof Painting) {
-			if (event.getRemover() instanceof Player && arenaRegistry.isInArena((Player) event.getRemover())) {
-				event.setCancelled(true);
-				return;
-			}
-
-			if (!(event.getRemover() instanceof Arrow)) {
-				return;
-			}
-
-			Arrow arrow = (Arrow) event.getRemover();
-
-			if (arrow.getShooter() instanceof Player && arenaRegistry.isInArena((Player) arrow.getShooter())) {
-				event.setCancelled(true);
-			}
-		}
-	}
-
-	@EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-	public void onItemFrameShot(EntityDamageByEntityEvent event) {
-		if (!(event.getEntity() instanceof ItemFrame)) {
-			return;
-		}
-
-		Player shooter = projectileShooter(event.getDamager());
-
-		if (shooter != null && arenaRegistry.isInArena(shooter)) {
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onDamageEntity(EntityDamageByEntityEvent e) {
-		if (!(e.getEntity() instanceof Player) || !(e.getDamager() instanceof Player)) return;
-
-		Player player = (Player) e.getEntity();
-		Player damager = (Player) e.getDamager();
-
-		if (arenaRegistry.isInArena(player) && arenaRegistry.isInArena(damager)) {
-			User user = plugin.getUserManager().getUser(player);
-
-			if (user.getCooldown("respawn_protection") > 0) {
-				e.setDamage(0D);
-				e.setCancelled(true);
-			}
-		}
-	}
-
-	@EventHandler
-	public void onArrowDamage(EntityDamageByEntityEvent e) {
-		if (!(e.getEntity() instanceof Player) || !(e.getDamager() instanceof Arrow)) return;
-
-		Player player = (Player) e.getEntity();
-		Arrow arrow = (Arrow) e.getDamager();
-
-		if (!(arrow.getShooter() instanceof Player)) return;
-
-		Player shooter = (Player) arrow.getShooter();
-
-		if (arenaRegistry.isInArena(player) && arenaRegistry.isInArena(shooter)) {
-			if (!player.getUniqueId().equals(shooter.getUniqueId())) {
-				User user = plugin.getUserManager().getUser(player);
-
-				if (user.getCooldown("respawn_protection") > 0) {
-					e.setCancelled(true);
-					return;
-				}
-
-				e.setDamage(100.0);
-			} else {
-				e.setCancelled(true);
-			}
-		}
-	}
-
-	@EventHandler
-	public void onDeath(PlayerDeathEvent e) {
-		Player victim = e.getEntity();
-		Arena arena = arenaRegistry.getArena(e.getEntity());
-
-		if (arena == null) {
-			return;
-		}
-
-		e.setDeathMessage("");
-		e.getDrops().clear();
-		e.setDroppedExp(0);
-		e.getEntity().getLocation().getWorld().playEffect(e.getEntity().getLocation(), Effect.STEP_SOUND, Material.REDSTONE_BLOCK);
-		e.getEntity().playEffect(org.bukkit.EntityEffect.HURT);
-
-		User victimUser = userManager.getUser(victim);
-		victimUser.setStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK, 0);
-		victimUser.addStat(StatsStorage.StatisticType.LOCAL_DEATHS, 1);
-		victimUser.addStat(StatsStorage.StatisticType.DEATHS, 1);
-		victimUser.performReward(Reward.RewardType.DEATH);
-		victimUser.setCooldown("respawn_protection", plugin.getConfig().getInt("Respawn-Protection.Invulnerable"));
-
-		plugin.getServer().getScheduler().runTaskLater(plugin, () -> victim.spigot().respawn(), 5);
-
-		Player killer = victim.getKiller();
-
-		if (killer == null) {
-			arena.broadcastMessage(chatManager.prefixedMessage("in_game.messages.unknown_death").replace("%player%", victim.getName()));
-			return;
-		}
-
-		User killerUser = userManager.getUser(victim.getKiller());
-		killerUser.sendTitle("", chatManager.message("in_game.messages.score_subtitle"));
-		killerUser.addStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK, 1);
-		killerUser.addStat(StatsStorage.StatisticType.LOCAL_KILLS, 1);
-		killerUser.addStat(StatsStorage.StatisticType.KILLS, 1);
-		killerUser.performReward(Reward.RewardType.KILL);
-
-		if (plugin.getOption(ConfigPreferences.Option.HEAL_ON_KILL)) {
-			AttributeUtils.healPlayer(killer);
-		}
-
-		int killStreak = killerUser.getStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK);
-
-		if (killStreak == 1) {
-			arena.broadcastMessage(chatManager.prefixedFormattedMessage(arena, chatManager.message("in_game.messages.death").replace("%killer%", victim.getKiller().getName()), victim));
-		} else {
-			arena.broadcastMessage(chatManager.prefixedFormattedMessage(arena, chatManager.getStreakMessage(killStreak).replace("%killer%", victim.getKiller().getName()), victim));
-		}
-
-		plugin.getGameItemManager().giveArrow(killer, arena);
-
-		if (StatsStorage.getUserStats(killer, StatsStorage.StatisticType.LOCAL_KILLS) == plugin.getConfig().getInt("Winning-Score", 25)) {
-			ArenaManager.stopGame(false, arena);
-		}
-	}
-
-	@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-	public void onRespawn(PlayerRespawnEvent event) {
-		Player player = event.getPlayer();
-		Arena arena = arenaRegistry.getArena(player);
-
-		if (arena == null) return;
-
-		event.setRespawnLocation(arena.getRandomSpawnPoint());
-
-		int invisibilityDuration = plugin.getConfig().getInt("Respawn-Protection.Invisibility");
-
-		if (invisibilityDuration != 0) {
-			plugin.getServer().getScheduler().runTaskLater(plugin, () -> Utils.addPotionEffect(player, PotionEffectType.INVISIBILITY, invisibilityDuration, 0), 1);
-		}
-
-		Titles.sendTitle(player, 10, 40, 10, "", chatManager.message("in_game.messages.death_subtitle"));
-
-		plugin.getGameItemManager().giveKit(player, arena);
-	}
-
-	@EventHandler
-	public void onHealthRegen(EntityRegainHealthEvent event) {
-		if (!(event.getEntity() instanceof Player)) return;
-
-		if (!arenaRegistry.isInArena((Player) event.getEntity())) return;
-
-		if (!plugin.getOption(ConfigPreferences.Option.REGEN_ENABLED)) {
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onInteractWithArmorStand(PlayerArmorStandManipulateEvent event) {
-		if (arenaRegistry.isInArena(event.getPlayer())) {
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onItemMove(InventoryClickEvent e) {
-		if (!(e.getWhoClicked() instanceof Player)) {
-			return;
-		}
-
-		Player player = (Player) e.getWhoClicked();
-
-		if (userManager.getUser(player).getArena() == null) return;
-
-		if (e.getView().getType() == InventoryType.CRAFTING || e.getView().getType() == InventoryType.PLAYER) {
-			e.setResult(Event.Result.DENY);
-		}
-	}
-
-	@EventHandler
-	public void playerCommandExecution(PlayerCommandPreprocessEvent e) {
-		if (plugin.getOption(ConfigPreferences.Option.ENABLE_SHORT_COMMANDS)) {
-			Player player = e.getPlayer();
-
-			if (e.getMessage().equalsIgnoreCase("/start")) {
-				player.performCommand("oitc forcestart");
-				e.setCancelled(true);
-				return;
-			}
-
-			if (e.getMessage().equalsIgnoreCase("/leave")) {
-				player.performCommand("oitc leave");
-				e.setCancelled(true);
-			}
-		}
-	}
-
-	@EventHandler
-	public void onFallDamage(EntityDamageEvent event) {
-		if (!(event.getEntity() instanceof Player)) {
-			return;
-		}
-
-		Player victim = (Player) event.getEntity();
-
-		if (!arenaRegistry.isInArena(victim)) {
-			return;
-		}
-
-		if (event.getCause().equals(EntityDamageEvent.DamageCause.FALL)) {
-			if (plugin.getOption(ConfigPreferences.Option.DISABLE_FALL_DAMAGE)) {
-				return;
-			}
-
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onPickupItem(PlayerPickupItemEvent event) {
-		if (plugin.getOption(ConfigPreferences.Option.ENABLE_ARROW_PICKUPS)) return;
-
-		if (!arenaRegistry.isInArena(event.getPlayer())) {
-			return;
-		}
-
-		event.setCancelled(true);
-		event.getItem().remove();
-	}
-
-	@EventHandler
-	public void onDrop(PlayerDropItemEvent event) {
-		if (arenaRegistry.isInArena(event.getPlayer())) {
-			event.setCancelled(true);
-		}
-	}
-
-	@EventHandler
-	public void onChatInGame(AsyncPlayerChatEvent event) {
-		Player player = event.getPlayer();
-		Arena arena = arenaRegistry.getArena(player);
-
-		if (arena == null) {
-			if (!plugin.getOption(ConfigPreferences.Option.DISABLE_SEPARATE_CHAT)) {
-				arenaRegistry.getArenas().forEach(loopArena -> loopArena.getPlayers().forEach(p -> event.getRecipients().remove(p)));
-			}
-
-			return;
-		}
-
-		if (plugin.getOption(ConfigPreferences.Option.CHAT_FORMAT_ENABLED)) {
-			String message = formatChatPlaceholders(chatManager.message("In-Game.Game-Chat-Format"), player, event.getMessage());
-
-			if (!plugin.getOption(ConfigPreferences.Option.DISABLE_SEPARATE_CHAT)) {
-				event.setCancelled(true);
-
-				boolean dead = userManager.getUser(player).isSpectator();
-
-				for (Player p : arena.getPlayers()) {
-					if (dead && arena.getPlayersLeft().contains(p)) {
-						continue;
-					}
-
-					p.sendMessage(dead ? formatChatPlaceholders(chatManager.message("In-Game.Game-Death-Format"), player, message) : message);
-				}
-
-				plugin.getServer().getConsoleSender().sendMessage(message);
-			} else {
-				event.setMessage(message);
-			}
-		}
-	}
-
-	private boolean isContainerInventory(Inventory inventory) {
-		switch (inventory.getType()) {
-			case FURNACE:
-			case DISPENSER:
-			case DROPPER:
-			case HOPPER:
-			case BREWING:
-			case ENDER_CHEST:
-				return true;
-			case CHEST:
-				InventoryHolder holder = inventory.getHolder();
-				return holder instanceof BlockState || holder instanceof DoubleChest || holder instanceof StorageMinecart || holder instanceof HopperMinecart;
-			default:
-				return false;
-		}
-	}
-
-	private Player projectileShooter(Entity damager) {
-		if (!(damager instanceof Projectile)) {
-			return null;
-		}
-
-		ProjectileSource source = ((Projectile) damager).getShooter();
-		return source instanceof Player ? (Player) source : null;
-	}
-
-	private String formatChatPlaceholders(String message, Player player, String saidMessage) {
-		String formatted = message;
-
-		formatted = formatted.replace("%player%", player.getName());
-		formatted = formatted.replace("%message%", ChatColor.stripColor(saidMessage));
-
-		if (chatManager.isPapiEnabled()) {
-			formatted = PlaceholderAPI.setPlaceholders(player, formatted);
-		}
-
-		return chatManager.coloredRawMessage(formatted);
-	}
+   public Events(Main var1) {
+      super(var1);
+   }
+
+   @EventHandler
+   public void onLogin(PlayerLoginEvent var1) {
+      if (this.plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED) && var1.getResult() == Result.KICK_WHITELIST && var1.getPlayer().hasPermission(this.plugin.getPermissionsManager().getJoinPerm())) {
+         var1.setResult(Result.ALLOWED);
+      }
+
+   }
+
+   @EventHandler
+   public void onJoin(PlayerJoinEvent var1) {
+      Player var2 = var1.getPlayer();
+      this.userManager.addUser(var2);
+      if (!this.plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
+         this.sendToLobby(var2);
+         this.giveHubItem(var2);
+      }
+
+      if (this.plugin.getOption(ConfigPreferences.Option.BUNGEE_ENABLED)) {
+         this.arenaRegistry.getBungeeArena().teleportToLobby(var2);
+      } else {
+         for(Player var4 : this.plugin.getServer().getOnlinePlayers()) {
+            if (this.arenaRegistry.isInArena(var4)) {
+               PlayerUtils.hidePlayer(var4, var2, this.plugin);
+               PlayerUtils.hidePlayer(var2, var4, this.plugin);
+            }
+         }
+
+         if (this.plugin.getOption(ConfigPreferences.Option.INVENTORY_MANAGER_ENABLED)) {
+            InventorySerializer.loadInventory(this.plugin, var2);
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onLobbyDamage(EntityDamageEvent var1) {
+      if (var1.getEntity() instanceof Player) {
+         Player var2 = (Player)var1.getEntity();
+         Arena var3 = this.arenaRegistry.getArena(var2);
+         if (var3 != null && var3.getArenaState() != ArenaState.IN_GAME) {
+            var1.setCancelled(true);
+            var2.setFireTicks(0);
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onQuit(PlayerQuitEvent var1) {
+      this.handleQuit(var1.getPlayer());
+   }
+
+   @EventHandler
+   public void onKick(PlayerKickEvent var1) {
+      this.handleQuit(var1.getPlayer());
+   }
+
+   @EventHandler(
+      priority = EventPriority.MONITOR
+   )
+   public void onLoginSpawnLobby(PlayerLoginEvent var1) {
+      if (var1.getResult() == Result.ALLOWED) {
+         Location var2 = this.lobby();
+         if (var2 != null) {
+            LogoutLocation.apply(var1.getPlayer(), var2);
+         }
+      }
+
+   }
+
+   private void handleQuit(Player var1) {
+      Arena var2 = this.arenaRegistry.getArena(var1);
+      if (var2 != null) {
+         ArenaManager.leaveAttempt(var1, var2, true);
+      }
+
+      this.userManager.removeUser(var1);
+   }
+
+   @EventHandler(
+      priority = EventPriority.MONITOR
+   )
+   public void onQuitSaveLobby(PlayerQuitEvent var1) {
+      Location var2 = this.lobby();
+      if (var2 != null) {
+         LogoutLocation.apply(var1.getPlayer(), var2);
+      }
+
+   }
+
+   private void sendToLobby(Player var1) {
+      this.teleportLobby(var1);
+      long[] var2 = new long[]{1L, 15L};
+
+      for(long var6 : var2) {
+         this.plugin.getServer().getScheduler().runTaskLater(this.plugin, () -> this.teleportLobby(var1), var6);
+      }
+
+   }
+
+   private void giveHubItem(Player var1) {
+      if (var1 != null && var1.isOnline() && !this.arenaRegistry.isInArena(var1) && this.plugin.getConfig().getBoolean("Hub-Item.Enabled", true)) {
+         User var2 = this.userManager.getUser(var1);
+         if (var2 != null) {
+            var2.addGameItem("hub-item");
+         }
+      }
+
+   }
+
+   private void teleportLobby(Player var1) {
+      if (var1.isOnline() && this.arenaRegistry.getArena(var1) == null) {
+         Location var2 = this.lobby();
+         if (var2 != null) {
+            var1.teleport(var2);
+            var1.setFallDistance(0.0F);
+            this.giveHubItem(var1);
+         }
+      }
+
+   }
+
+   private boolean creativeInLobby(Player var1) {
+      if (var1.getGameMode() != GameMode.CREATIVE) {
+         return false;
+      } else {
+         Arena var2 = this.arenaRegistry.getArena(var1);
+         return var2 == null || var2.getArenaState() != ArenaState.IN_GAME;
+      }
+   }
+
+   private Location lobby() {
+      return this.plugin.getLobbyManager() != null && this.plugin.getLobbyManager().isSet() ? this.plugin.getLobbyManager().getLobbyLocation() : null;
+   }
+
+   @EventHandler
+   public void onCommandExecute(PlayerCommandPreprocessEvent var1) {
+      if (this.arenaRegistry.isInArena(var1.getPlayer()) && this.plugin.getOption(ConfigPreferences.Option.BLOCK_COMMANDS)) {
+         for(String var3 : this.plugin.getConfig().getStringList("Whitelisted-Commands")) {
+            if (var1.getMessage().contains(var3)) {
+               return;
+            }
+         }
+
+         if (!var1.getPlayer().hasPermission("oitc.admin") && !Collections.contains(var1.getMessage(), "/oneinthechamber", "/oitc", "/oitc leave", "/oitc stats")) {
+            var1.setCancelled(true);
+            var1.getPlayer().sendMessage(this.chatManager.prefixedMessage("In-Game.Only-Command-Ingame-Is-Leave"));
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onInGameInteract(PlayerInteractEvent var1) {
+      if (this.arenaRegistry.isInArena(var1.getPlayer()) && var1.getClickedBlock() != null) {
+         var1.setCancelled(Collections.contains(var1.getClickedBlock().getType(), XMaterial.PAINTING.parseMaterial(), XMaterial.FLOWER_POT.parseMaterial()));
+      }
+
+   }
+
+   @EventHandler
+   public void onInGameBedEnter(PlayerBedEnterEvent var1) {
+      if (this.arenaRegistry.isInArena(var1.getPlayer())) {
+         var1.setCancelled(true);
+      }
+
+   }
+
+   @EventHandler
+   public void onFoodLevelChange(FoodLevelChangeEvent var1) {
+      if (var1.getEntity().getType() == EntityType.PLAYER && this.arenaRegistry.isInArena((Player)var1.getEntity())) {
+         var1.setFoodLevel(20);
+         var1.setCancelled(true);
+      }
+
+   }
+
+   @EventHandler
+   public void onBlockBreak(BlockBreakEvent var1) {
+      if (this.arenaRegistry.isInArena(var1.getPlayer()) && !this.creativeInLobby(var1.getPlayer())) {
+         var1.setCancelled(true);
+      }
+
+   }
+
+   @EventHandler
+   public void onBuild(BlockPlaceEvent var1) {
+      if (this.arenaRegistry.isInArena(var1.getPlayer()) && !this.creativeInLobby(var1.getPlayer())) {
+         var1.setCancelled(true);
+      }
+
+   }
+
+   @EventHandler
+   public void onHangingBreak(HangingBreakByEntityEvent var1) {
+      if (var1.getEntity() instanceof ItemFrame || var1.getEntity() instanceof Painting) {
+         if (var1.getRemover() instanceof Player && this.arenaRegistry.isInArena((Player)var1.getRemover())) {
+            var1.setCancelled(true);
+            return;
+         }
+
+         if (!(var1.getRemover() instanceof Arrow)) {
+            return;
+         }
+
+         Arrow var2 = (Arrow)var1.getRemover();
+         if (var2.getShooter() instanceof Player && this.arenaRegistry.isInArena((Player)var2.getShooter())) {
+            var1.setCancelled(true);
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onDamageEntity(EntityDamageByEntityEvent var1) {
+      if (var1.getEntity() instanceof Player && var1.getDamager() instanceof Player) {
+         Player var2 = (Player)var1.getEntity();
+         Player var3 = (Player)var1.getDamager();
+         if (this.arenaRegistry.isInArena(var2) && this.arenaRegistry.isInArena(var3)) {
+            Arena var4 = this.arenaRegistry.getArena(var2);
+            if (var4 != null && var4.duos().together(var2, var3)) {
+               var1.setCancelled(true);
+               return;
+            }
+
+            User var5 = this.plugin.getUserManager().getUser(var2);
+            if (var5.getCooldown("respawn_protection") > (double)0.0F) {
+               var1.setDamage((double)0.0F);
+               var1.setCancelled(true);
+            }
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onArrowDamage(EntityDamageByEntityEvent var1) {
+      if (var1.getEntity() instanceof Player && var1.getDamager() instanceof Arrow) {
+         Player var2 = (Player)var1.getEntity();
+         Arrow var3 = (Arrow)var1.getDamager();
+         if (var3.getShooter() instanceof Player) {
+            Player var4 = (Player)var3.getShooter();
+            if (this.arenaRegistry.isInArena(var2) && this.arenaRegistry.isInArena(var4)) {
+               if (!var2.getUniqueId().equals(var4.getUniqueId())) {
+                  Arena var5 = this.arenaRegistry.getArena(var2);
+                  if (var5 != null && var5.duos().together(var2, var4)) {
+                     var1.setCancelled(true);
+                     this.plugin.getGameItemManager().giveArrow(var4, var5);
+                     return;
+                  }
+
+                  User var6 = this.plugin.getUserManager().getUser(var2);
+                  if (var6.getCooldown("respawn_protection") > (double)0.0F) {
+                     var1.setCancelled(true);
+                     return;
+                  }
+
+                  var1.setDamage((double)100.0F);
+               } else {
+                  var1.setCancelled(true);
+               }
+            }
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onDeath(PlayerDeathEvent var1) {
+      Player var2 = var1.getEntity();
+      Arena var3 = this.arenaRegistry.getArena(var1.getEntity());
+      if (var3 != null) {
+         var1.setDeathMessage("");
+         var1.getDrops().clear();
+         var1.setDroppedExp(0);
+         var1.getEntity().getLocation().getWorld().playEffect(var1.getEntity().getLocation(), Effect.STEP_SOUND, Material.REDSTONE_BLOCK);
+         var1.getEntity().playEffect(EntityEffect.HURT);
+         User var4 = this.userManager.getUser(var2);
+         var4.setStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK, 0);
+         var4.addStat(StatsStorage.StatisticType.LOCAL_DEATHS, 1);
+         var4.addStat(StatsStorage.StatisticType.DEATHS, 1);
+         var4.performReward(Reward.RewardType.DEATH);
+         var4.setCooldown("respawn_protection", (double)this.plugin.getConfig().getInt("Respawn-Protection.Invulnerable"));
+         this.plugin.getServer().getScheduler().runTaskLater(this.plugin, () -> var2.spigot().respawn(), 5L);
+         Player var5 = var2.getKiller();
+         if (var5 == null) {
+            var3.broadcastMessage(this.chatManager.prefixedMessage("in_game.messages.unknown_death").replace("%player%", var2.getName()));
+            var3.getScoreboardManager().refresh();
+         } else {
+            User var6 = this.userManager.getUser(var2.getKiller());
+            var6.sendTitle("", this.chatManager.message("in_game.messages.score_subtitle"));
+            var6.addStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK, 1);
+            var6.addStat(StatsStorage.StatisticType.LOCAL_KILLS, 1);
+            var6.addStat(StatsStorage.StatisticType.KILLS, 1);
+            var6.performReward(Reward.RewardType.KILL);
+            if (this.plugin.getOption(ConfigPreferences.Option.HEAL_ON_KILL)) {
+               AttributeUtils.healPlayer(var5);
+            }
+
+            int var7 = var6.getStat(StatsStorage.StatisticType.LOCAL_KILL_STREAK);
+            if (var7 == 1) {
+               var3.broadcastMessage(this.chatManager.prefixedFormattedMessage(var3, this.chatManager.message("in_game.messages.death").replace("%killer%", var2.getKiller().getName()), var2));
+            } else {
+               var3.broadcastMessage(this.chatManager.prefixedFormattedMessage(var3, this.chatManager.getStreakMessage(var7).replace("%killer%", var2.getKiller().getName()), var2));
+            }
+
+            this.plugin.getGameItemManager().giveArrow(var5, var3);
+            var3.getScoreboardManager().refresh();
+            int var8 = this.plugin.getConfig().getInt("Winning-Score", 25);
+            if (var3.getMode() == ArenaMode.DUOS) {
+               ArenaTeam var9 = var3.duos().team(var5);
+               if (var9 != null && var9.score() >= var8) {
+                  ArenaManager.stopGame(false, var3);
+               }
+            } else if (StatsStorage.getUserStats(var5, StatsStorage.StatisticType.LOCAL_KILLS) == var8) {
+               ArenaManager.stopGame(false, var3);
+            }
+         }
+      }
+
+   }
+
+   @EventHandler(
+      priority = EventPriority.HIGHEST,
+      ignoreCancelled = true
+   )
+   public void onRespawn(PlayerRespawnEvent var1) {
+      Player var2 = var1.getPlayer();
+      Arena var3 = this.arenaRegistry.getArena(var2);
+      if (var3 != null && var3.getArenaState() == ArenaState.IN_GAME) {
+         var1.setRespawnLocation(var3.getRandomSpawnPoint());
+         int var5 = this.plugin.getConfig().getInt("Respawn-Protection.Invisibility");
+         if (var5 != 0) {
+            this.plugin.getServer().getScheduler().runTaskLater(this.plugin, () -> Utils.addPotionEffect(var2, PotionEffectType.INVISIBILITY, var5, 0), 1L);
+         }
+
+         Titles.sendTitle(var2, 10, 40, 10, "", this.chatManager.message("in_game.messages.death_subtitle"));
+         this.plugin.getGameItemManager().giveKit(var2, var3);
+         var3.duos().dress(var2);
+      } else {
+         Location var4 = this.lobby();
+         this.plugin.getServer().getScheduler().runTask(this.plugin, () -> this.giveHubItem(var2));
+         if (var4 != null) {
+            var1.setRespawnLocation(var4);
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onHealthRegen(EntityRegainHealthEvent var1) {
+      if (var1.getEntity() instanceof Player && this.arenaRegistry.isInArena((Player)var1.getEntity()) && !this.plugin.getOption(ConfigPreferences.Option.REGEN_ENABLED)) {
+         var1.setCancelled(true);
+      }
+
+   }
+
+   @EventHandler
+   public void onInteractWithArmorStand(PlayerArmorStandManipulateEvent var1) {
+      if (this.arenaRegistry.isInArena(var1.getPlayer())) {
+         var1.setCancelled(true);
+      }
+
+   }
+
+   @EventHandler
+   public void onItemMove(InventoryClickEvent var1) {
+      if (var1.getWhoClicked() instanceof Player) {
+         Player var2 = (Player)var1.getWhoClicked();
+         if (this.userManager.getUser(var2).getArena() != null && (var1.getView().getType() == InventoryType.CRAFTING || var1.getView().getType() == InventoryType.PLAYER)) {
+            var1.setResult(org.bukkit.event.Event.Result.DENY);
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void playerCommandExecution(PlayerCommandPreprocessEvent var1) {
+      if (this.plugin.getOption(ConfigPreferences.Option.ENABLE_SHORT_COMMANDS)) {
+         Player var2 = var1.getPlayer();
+         if (var1.getMessage().equalsIgnoreCase("/start")) {
+            var2.performCommand("oitc forcestart");
+            var1.setCancelled(true);
+            return;
+         }
+
+         if (var1.getMessage().equalsIgnoreCase("/leave")) {
+            var2.performCommand("oitc leave");
+            var1.setCancelled(true);
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onFallDamage(EntityDamageEvent var1) {
+      if (var1.getEntity() instanceof Player) {
+         Player var2 = (Player)var1.getEntity();
+         if (this.arenaRegistry.isInArena(var2) && var1.getCause().equals(DamageCause.FALL)) {
+            if (this.plugin.getOption(ConfigPreferences.Option.DISABLE_FALL_DAMAGE)) {
+               return;
+            }
+
+            var1.setCancelled(true);
+         }
+      }
+
+   }
+
+   @EventHandler
+   public void onPickupItem(PlayerPickupItemEvent var1) {
+      if (!this.plugin.getOption(ConfigPreferences.Option.ENABLE_ARROW_PICKUPS) && this.arenaRegistry.isInArena(var1.getPlayer())) {
+         var1.setCancelled(true);
+         var1.getItem().remove();
+      }
+
+   }
+
+   @EventHandler
+   public void onDrop(PlayerDropItemEvent var1) {
+      if (this.arenaRegistry.isInArena(var1.getPlayer())) {
+         var1.setCancelled(true);
+      }
+
+   }
+
+   @EventHandler
+   public void onChatInGame(AsyncPlayerChatEvent var1) {
+      Player var2 = var1.getPlayer();
+      Arena var3 = this.arenaRegistry.getArena(var2);
+      if (var3 == null) {
+         if (!this.plugin.getOption(ConfigPreferences.Option.DISABLE_SEPARATE_CHAT)) {
+            this.arenaRegistry.getArenas().forEach((var1x) -> var1x.getPlayers().forEach((var1xx) -> var1.getRecipients().remove(var1xx)));
+         }
+      } else if (this.plugin.getOption(ConfigPreferences.Option.CHAT_FORMAT_ENABLED)) {
+         String var4 = this.formatChatPlaceholders(this.chatManager.message("In-Game.Game-Chat-Format"), var2, var1.getMessage());
+         if (!this.plugin.getOption(ConfigPreferences.Option.DISABLE_SEPARATE_CHAT)) {
+            var1.setCancelled(true);
+            boolean var5 = this.userManager.getUser(var2).isSpectator();
+
+            for(Player var7 : var3.getPlayers()) {
+               if (!var5 || !var3.getPlayersLeft().contains(var7)) {
+                  var7.sendMessage(var5 ? this.formatChatPlaceholders(this.chatManager.message("In-Game.Game-Death-Format"), var2, var4) : var4);
+               }
+            }
+
+            this.plugin.getServer().getConsoleSender().sendMessage(var4);
+         } else {
+            var1.setMessage(var4);
+         }
+      }
+
+   }
+
+   private String formatChatPlaceholders(String var1, Player var2, String var3) {
+      String var4 = var2.getName();
+      Arena var5 = this.arenaRegistry.getArena(var2);
+      if (var5 != null) {
+         ArenaTeam var6 = var5.duos().team(var2);
+         if (var6 != null) {
+            var4 = var6.color().code() + var4 + "&7";
+         }
+      }
+
+      String var7 = var1.replace("%player%", var4);
+      var7 = var7.replace("%message%", ChatColor.stripColor(var3));
+      if (this.chatManager.isPapiEnabled()) {
+         var7 = PlaceholderAPI.setPlaceholders(var2, var7);
+      }
+
+      return this.chatManager.coloredRawMessage(var7);
+   }
 }

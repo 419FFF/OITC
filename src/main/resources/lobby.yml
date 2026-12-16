@@ -1,0 +1,15 @@
+# OITC shared lobby.
+#
+# Every arena sends players here while they wait, when they leave, and when a
+# game ends. Stand where players should appear and run:
+#
+#   /oitc setlobby
+#
+# Run it again to replace the location.
+# Format: world,x,y,z,yaw,pitch
+Location: ""
+
+# Teleport players back to the lobby when they fall below this Y level.
+Void-Teleport:
+  Enabled: true
+  Height: 0

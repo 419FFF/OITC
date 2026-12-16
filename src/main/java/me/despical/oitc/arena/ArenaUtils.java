@@ -1,172 +1,185 @@
-/*
- * OITC - Kill your opponents and reach 25 points to win!
- * Copyright (C) 2024 Despical
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <http://www.gnu.org/licenses/>.
- */
-
 package me.despical.oitc.arena;
 
-import me.despical.commons.miscellaneous.PlayerUtils;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import me.despical.oitc.ConfigPreferences;
 import me.despical.oitc.Main;
+import me.despical.oitc.arena.duos.ArenaTeam;
+import me.despical.oitc.arena.managers.Sidebar;
+import me.despical.oitc.commons.miscellaneous.PlayerUtils;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.NameTagVisibility;
-import org.bukkit.scoreboard.Scoreboard;
-import org.bukkit.scoreboard.Team;
 
-/**
- * @author Despical
- * <p>
- * Created at 02.07.2020
- */
 public class ArenaUtils {
+   private static final Main plugin = (Main)JavaPlugin.getPlugin(Main.class);
+   private static final boolean hide;
+   private static final boolean nameTagsHidden;
+   private static final Map<UUID, Sidebar> plainTabs;
 
-	private static final Main plugin = JavaPlugin.getPlugin(Main.class);
+   public static void hidePlayer(Player p, Arena arena) {
+      if (hide) {
+         for(Player player : arena.getPlayers()) {
+            PlayerUtils.hidePlayer(player, p, plugin);
+         }
 
-	public static void hidePlayer(Player p, Arena arena) {
-		if (!hide) return;
+      }
+   }
 
-		for (Player player : arena.getPlayers()) {
-			PlayerUtils.hidePlayer(player, p, plugin);
-		}
-	}
+   public static void showPlayer(Player p, Arena arena) {
+      if (hide) {
+         for(Player player : arena.getPlayers()) {
+            PlayerUtils.showPlayer(player, p, plugin);
+         }
 
-	public static void showPlayer(Player p, Arena arena) {
-		if (!hide) return;
+      }
+   }
 
-		for (Player player : arena.getPlayers()) {
-			PlayerUtils.showPlayer(player, p, plugin);
-		}
-	}
+   public static void hidePlayersOutsideTheGame(Player player, Arena arena) {
+      if (hide) {
+         for(Player players : plugin.getServer().getOnlinePlayers()) {
+            if (!arena.getPlayers().contains(players)) {
+               PlayerUtils.hidePlayer(player, players, plugin);
+               PlayerUtils.hidePlayer(players, player, plugin);
+            }
+         }
 
-	public static void hidePlayersOutsideTheGame(Player player, Arena arena) {
-		if (!hide) return;
+      }
+   }
 
-		for (Player other : plugin.getServer().getOnlinePlayers()) {
-			if (other.equals(player) || arena.getPlayers().contains(other)) {
-				continue;
-			}
+   public static void showPlayersOutsideTheGame(Player player, Arena arena) {
+      if (hide) {
+         for(Player players : plugin.getServer().getOnlinePlayers()) {
+            if (arena.getPlayers().contains(players)) {
+               PlayerUtils.hidePlayer(player, players, plugin);
+               PlayerUtils.hidePlayer(players, player, plugin);
+            } else {
+               PlayerUtils.showPlayer(player, players, plugin);
+               PlayerUtils.showPlayer(players, player, plugin);
+            }
+         }
 
-			if (arena.isMatchSpectator(other)) {
-				PlayerUtils.showPlayer(other, player, plugin);
-				PlayerUtils.hidePlayer(player, other, plugin);
-				continue;
-			}
+      }
+   }
 
-			PlayerUtils.hidePlayer(player, other, plugin);
-			PlayerUtils.hidePlayer(other, player, plugin);
-		}
-	}
+   public static boolean shouldHide() {
+      return hide;
+   }
 
-	public static void showPlayersOutsideTheGame(Player player, Arena arena) {
-		if (!hide) return;
+   public static void refreshTab(Arena arena) {
+      if (arena != null) {
+         for(Player player : arena.getPlayers()) {
+            updateNameTagsVisibility(player);
+         }
 
-		for (Player other : plugin.getServer().getOnlinePlayers()) {
-			if (other.equals(player)) {
-				continue;
-			}
+      }
+   }
 
-			if (arena.getPlayers().contains(other)) {
-				PlayerUtils.hidePlayer(player, other, plugin);
-				PlayerUtils.hidePlayer(other, player, plugin);
-				continue;
-			}
+   public static void releaseTab(Player subject) {
+      if (subject != null) {
+         plainTabs.remove(subject.getUniqueId());
 
-			if (arena.isMatchSpectator(other)) {
-				PlayerUtils.showPlayer(other, player, plugin);
-				PlayerUtils.hidePlayer(player, other, plugin);
-				continue;
-			}
+         for(Player viewer : plugin.getServer().getOnlinePlayers()) {
+            if (!viewer.equals(subject)) {
+               Arena arena = plugin.getArenaRegistry().getArena(viewer);
+               if (arena != null && arena.getPlayers().contains(viewer)) {
+                  Sidebar sidebar = existingBoard(viewer, arena);
+                  if (sidebar != null) {
+                     sidebar.clearTag(subject);
+                  }
+               }
+            }
+         }
 
-			PlayerUtils.showPlayer(player, other, plugin);
-			PlayerUtils.showPlayer(other, player, plugin);
-		}
-	}
+      }
+   }
 
-	public static void showMatch(Player spectator, Arena arena) {
-		for (Player player : arena.getPlayers()) {
-			PlayerUtils.showPlayer(spectator, player, plugin);
-			PlayerUtils.hidePlayer(player, spectator, plugin);
-		}
-	}
+   public static void updateNameTagsVisibility(Player subject) {
+      if (subject != null) {
+         Arena subjectArena = plugin.getArenaRegistry().getArena(subject);
+         if (subjectArena != null && TabFormat.enabled(plugin)) {
+            String list = subject.getPlayerListName();
+            if (list != null && !list.equals(subject.getName())) {
+               subject.setPlayerListName((String)null);
+            }
+         }
 
-	public static void hideMatchFrom(Player spectator, Arena arena) {
-		if (!hide) return;
+         for(Player viewer : plugin.getServer().getOnlinePlayers()) {
+            Arena arena = plugin.getArenaRegistry().getArena(viewer);
+            if (arena != null && arena.getPlayers().contains(viewer)) {
+               Sidebar sidebar = viewerBoard(viewer, arena);
+               if (sidebar != null) {
+                  boolean playing = arena.getPlayers().contains(subject);
+                  if (!playing) {
+                     sidebar.clearTag(subject);
+                  } else {
+                     boolean duos = arena.getMode() == ArenaMode.DUOS;
+                     ArenaTeam team = duos ? arena.duos().team(subject) : null;
+                     if (!TabFormat.enabled(plugin)) {
+                        if (duos) {
+                           if (team == null) {
+                              sidebar.clearTag(subject);
+                           } else {
+                              sidebar.tag(subject, team.color().chat());
+                           }
+                        } else if (nameTagsHidden) {
+                           sidebar.hideNametag(subject, arena.getArenaState() == ArenaState.IN_GAME);
+                        }
+                     } else {
+                        boolean hideTag = !duos && nameTagsHidden && arena.getArenaState() == ArenaState.IN_GAME;
+                        String prefix = TabFormat.prefix(plugin, arena.getMode(), subject, team);
+                        String suffix = TabFormat.suffix(plugin, arena.getMode(), subject, team);
+                        if (duos && team == null && prefix.isEmpty() && suffix.isEmpty()) {
+                           sidebar.clearTag(subject);
+                        } else if (!duos && !hideTag && prefix.isEmpty() && suffix.isEmpty()) {
+                           sidebar.clearTag(subject);
+                        } else {
+                           NameTagVisibility visibility = hideTag ? NameTagVisibility.NEVER : NameTagVisibility.ALWAYS;
+                           sidebar.formatEntry(subject, prefix, suffix, visibility);
+                        }
+                     }
+                  }
+               }
+            }
+         }
 
-		for (Player player : arena.getPlayers()) {
-			PlayerUtils.hidePlayer(spectator, player, plugin);
-		}
-	}
+      }
+   }
 
-	public static void restoreOutsideView(Player spectator) {
-		for (Player other : plugin.getServer().getOnlinePlayers()) {
-			if (other.equals(spectator)) {
-				continue;
-			}
+   private static Sidebar existingBoard(Player viewer, Arena arena) {
+      Sidebar sidebar = arena.getScoreboardManager().sidebar(viewer);
+      return sidebar != null ? sidebar : (Sidebar)plainTabs.get(viewer.getUniqueId());
+   }
 
-			if (hide && plugin.getArenaRegistry().isInArena(other)) {
-				PlayerUtils.hidePlayer(spectator, other, plugin);
-				PlayerUtils.hidePlayer(other, spectator, plugin);
-				continue;
-			}
+   private static Sidebar viewerBoard(Player viewer, Arena arena) {
+      Sidebar sidebar = arena.getScoreboardManager().sidebar(viewer);
+      if (sidebar != null) {
+         return sidebar;
+      } else if (plugin.getOption(ConfigPreferences.Option.SCOREBOARD_ENABLED)) {
+         return null;
+      } else {
+         Sidebar plain = (Sidebar)plainTabs.get(viewer.getUniqueId());
+         if (plain != null && viewer.getScoreboard() != plain.getBoard()) {
+            plainTabs.remove(viewer.getUniqueId());
+            plain = null;
+         }
 
-			PlayerUtils.showPlayer(spectator, other, plugin);
-			PlayerUtils.showPlayer(other, spectator, plugin);
-		}
-	}
+         if (plain != null) {
+            return plain;
+         } else if (arena.getArenaState() != ArenaState.ENDING && arena.getArenaState() != ArenaState.RESTARTING) {
+            plain = new Sidebar(viewer, false);
+            plainTabs.put(viewer.getUniqueId(), plain);
+            return plain;
+         } else {
+            return null;
+         }
+      }
+   }
 
-	private final static boolean hide = plugin.getOption(ConfigPreferences.Option.HIDE_PLAYERS);
-	private final static boolean nameTagsHidden = plugin.getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN);
-
-	public static boolean shouldHide() {
-		return hide;
-	}
-
-	public static void updateNameTagsVisibility(Player p) {
-		if (!nameTagsHidden) return;
-
-		for (Player players : plugin.getServer().getOnlinePlayers()) {
-			Arena arena = plugin.getArenaRegistry().getArena(players);
-
-			if (arena == null) {
-				continue;
-			}
-
-			Scoreboard scoreboard = players.getScoreboard();
-
-			if (scoreboard == plugin.getServer().getScoreboardManager().getMainScoreboard()) {
-				scoreboard = plugin.getServer().getScoreboardManager().getNewScoreboard();
-			}
-
-			Team team = scoreboard.getTeam("OITCHide");
-
-			if (team == null) {
-				team = scoreboard.registerNewTeam("OITCHide");
-			}
-
-			team.setCanSeeFriendlyInvisibles(false);
-			team.setNameTagVisibility(NameTagVisibility.NEVER);
-
-			if (arena.getArenaState() == ArenaState.IN_GAME) {
-				team.addPlayer(p);
-			} else {
-				team.removePlayer(p);
-			}
-
-			players.setScoreboard(scoreboard);
-		}
-	}
+   static {
+      hide = plugin.getOption(ConfigPreferences.Option.HIDE_PLAYERS);
+      nameTagsHidden = plugin.getOption(ConfigPreferences.Option.NAME_TAGS_HIDDEN);
+      plainTabs = new HashMap();
+   }
 }

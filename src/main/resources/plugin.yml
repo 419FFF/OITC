@@ -1,11 +1,14 @@
 name: OITC
 main: me.despical.oitc.Main
 author: Despical
-version: ${project.version}
+version: 2.7.9
 softdepend:
   - PlaceholderAPI
   - Multiverse-Core
   - ProtocolLib
+  - WorldEdit
+  - FastAsyncWorldEdit
+  - slopCore
 
 permissions:
   oitc.admin.*:
@@ -17,13 +20,14 @@ permissions:
       oitc.admin.edit: true
       oitc.admin.reload: true
       oitc.admin.delete: true
+      oitc.admin.rename: true
       oitc.admin.list: true
+      oitc.admin.games: true
+      oitc.admin.spectate: true
       oitc.admin.stop: true
       oitc.admin.forcestart: true
+      oitc.admin.setlobby: true
+      oitc.admin.spawns: true
       oitc.admin.addsign: true
       oitc.admin.sign.create: true
       oitc.admin.sign.break: true
-      oitc.spectate: true
-  oitc.spectate:
-    description: Spectate a player in a match without joining it
-    default: false
