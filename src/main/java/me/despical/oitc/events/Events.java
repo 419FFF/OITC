@@ -42,7 +42,11 @@ import org.bukkit.Effect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.DoubleChest;
 import org.bukkit.entity.*;
+import org.bukkit.entity.minecart.HopperMinecart;
+import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -51,9 +55,16 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.*;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.projectiles.ProjectileSource;
+
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * @author Despical
@@ -61,6 +72,18 @@ import org.bukkit.potion.PotionEffectType;
  * Created at 02.07.2020
  */
 public class Events extends EventListener {
+
+	private static final Set<Material> CONTAINERS = EnumSet.of(
+		Material.CHEST,
+		Material.TRAPPED_CHEST,
+		Material.ENDER_CHEST,
+		Material.FURNACE,
+		Material.BURNING_FURNACE,
+		Material.DISPENSER,
+		Material.DROPPER,
+		Material.HOPPER,
+		Material.BREWING_STAND
+	);
 
 	public Events(Main plugin) {
 		super(plugin);
@@ -256,7 +279,47 @@ public class Events extends EventListener {
 			return;
 		}
 
+		if (CONTAINERS.contains(event.getClickedBlock().getType())) {
+			event.setCancelled(true);
+			event.setUseInteractedBlock(Event.Result.DENY);
+			event.setUseItemInHand(Event.Result.DENY);
+			return;
+		}
+
 		event.setCancelled(Collections.contains(event.getClickedBlock().getType(), XMaterial.PAINTING.parseMaterial(), XMaterial.FLOWER_POT.parseMaterial()));
+	}
+
+	@EventHandler
+	public void onContainerOpen(InventoryOpenEvent event) {
+		if (!(event.getPlayer() instanceof Player)) {
+			return;
+		}
+
+		Player player = (Player) event.getPlayer();
+
+		if (!arenaRegistry.isInArena(player) || !isContainerInventory(event.getInventory())) {
+			return;
+		}
+
+		event.setCancelled(true);
+	}
+
+	private boolean isContainerInventory(Inventory inventory) {
+		switch (inventory.getType()) {
+			case FURNACE:
+			case DISPENSER:
+			case DROPPER:
+			case HOPPER:
+			case BREWING:
+			case ENDER_CHEST:
+				return true;
+			case CHEST:
+				// Only real chests, so the plugin's own menus still open.
+				InventoryHolder holder = inventory.getHolder();
+				return holder instanceof BlockState || holder instanceof DoubleChest || holder instanceof StorageMinecart || holder instanceof HopperMinecart;
+			default:
+				return false;
+		}
 	}
 
 	@EventHandler
@@ -305,6 +368,20 @@ public class Events extends EventListener {
 			if (arrow.getShooter() instanceof Player && arenaRegistry.isInArena((Player) arrow.getShooter())) {
 				event.setCancelled(true);
 			}
+		}
+	}
+
+	/** Arrows knock the item out of a frame without breaking the frame, so HangingBreakByEntityEvent doesn't cover it. */
+	@EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+	public void onItemFrameShot(EntityDamageByEntityEvent event) {
+		if (!(event.getEntity() instanceof ItemFrame) || !(event.getDamager() instanceof Projectile)) {
+			return;
+		}
+
+		ProjectileSource source = ((Projectile) event.getDamager()).getShooter();
+
+		if (source instanceof Player && arenaRegistry.isInArena((Player) source)) {
+			event.setCancelled(true);
 		}
 	}
 
